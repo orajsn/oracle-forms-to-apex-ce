@@ -1,9 +1,9 @@
 {
-  "version": "0.39.1",
-  "released_on": "2026-11-20",
-  "title": "Simplify one-file upload and confirmation",
+  "version": "0.39.3",
+  "released_on": "2026-12-17",
+  "title": "Keep the workspace responsive between conversions",
   "changes": [
-    "Prepare one FMB, review the result and choose Next. Confirm local partial generation once and download the APEXlang package."
+    "Release project database connections immediately after each request or idle queue check, including failed transactions."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

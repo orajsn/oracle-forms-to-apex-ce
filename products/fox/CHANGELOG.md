@@ -1,5 +1,18 @@
 # FOX changelog
 
+## [0.39.3] - 2026-12-17
+
+### [fix] Release database files after idle checks and web requests
+Impact: A long-running hosted preview can run out of file handles even while
+no conversion is active. Users can then see intermittent connection errors.
+Change: Close each application connection after committing or rolling back.
+Preserve existing foreign-key and fresh-start database-open requirements.
+Delivery: Maintenance branch based on the public 0.39.1 UI, not a deployment
+or a promotion of other preview features.
+Verification: Isolated worker polling without cyclic garbage collection plus
+commit, rollback, startup, source history and mapping regressions.
+Remaining: No change to generated application behavior or conversion coverage.
+
 FOX software versions use `fox-v<major>.<minor>.<patch>` Git tags, separate from
 the CE repository's tags. A source release is not proof of deployment or a
 successful conversion. See [release policy](docs/release-policy.md).
