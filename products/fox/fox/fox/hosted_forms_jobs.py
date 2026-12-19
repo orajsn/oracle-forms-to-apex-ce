@@ -295,6 +295,8 @@ class HostedFormsJobs:
             extra = {'preparation_mode': development.MODE, 'source_review_required': True}
             if state in {development.PREPARED, development.CREDENTIAL_REVIEW}:
                 extra['credential_review'] = result['credential_review']
+                if state == development.PREPARED and result.get('list_placeholder'):
+                    extra['list_placeholder'] = result['list_placeholder']
         return {**extra, 'job_id': job_id, 'status': state, 'model_submission_allowed': False,
                 'business_accepted': False, 'name': manifest['source']['name'],
                 'source': dict(manifest['source']), 'source_set_sha256': manifest['source_set_sha256'],
@@ -513,6 +515,10 @@ class HostedFormsJobs:
                 root = ET.fromstring(raw)
                 if root.tag != NS + 'Module' or len(root) != 1 or root[0].tag != NS + 'FormModule':
                     _fail()
+            from .list_placeholder import verify_pair
+            placeholder = verify_pair({'OVERRIDDEN': contents['native_overridden'],
+                                       'ALL': contents['native_all']},
+                                      result['tool_runs'], manifest['source']['sha256'])
             blocked = any(review['finding_count'] for review in reviews.values())
             checked = receipt = None
             if blocked:
@@ -547,7 +553,7 @@ class HostedFormsJobs:
             if result['status'] != expected_status or _json(result['credential_review']) != _json(reviews):
                 _fail()
             return {'document': checked, 'receipt': receipt, 'status': expected_status,
-                    'credential_review': reviews, '_artifacts': contents}
+                    'credential_review': reviews, 'list_placeholder': placeholder, '_artifacts': contents}
         except (KeyError, TypeError, ValueError, OSError):
             _fail()
 

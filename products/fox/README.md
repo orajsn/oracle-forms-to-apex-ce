@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Hosted intake 0.57.17:** When both Oracle XML views prove the same trailing
+blank list option, FOX can retain it and flag the field for review. The tool
+does not guess its business meaning. This is limited to source-preserving FMB
+preparation and a single known warning; other warnings remain blocking.
+
 FOX is a development preview for Oracle Forms modernization. One project groups
 related Forms modules, with one native APEX application/export as the intended output.
 The web UI manages multiple projects, source versions, conversion runs, findings

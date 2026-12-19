@@ -104,7 +104,7 @@ class LinuxOracleFormsBackend(OracleFormsBackend):
                     'Installed JDK compiler required for the JDAPI helper.'},
                 'note': 'Presence check only; run representative extraction to prove compatibility.'}
 
-    def _run(self, args, cwd, forms_path, private):
+    def _run(self, args, cwd, forms_path, private, *, paired_warnings=None):
         # Never inherit connection strings, LD_PRELOAD, JAVA_TOOL_OPTIONS,
         # classpath, proxy settings, remote Forms paths or an operator HOME.
         env = {'ORACLE_HOME': str(self.home), 'JAVA_HOME': str(self.java_home),
@@ -126,6 +126,10 @@ class LinuxOracleFormsBackend(OracleFormsBackend):
             raise ExtractionError('Oracle tool could not start. Check Linux runtime prerequisites.') from None
         # Native diagnostics can contain source/secrets. Never persist or echo.
         if result.returncode or re.search(rb'(?i)\b(error|exception|warning)\b|FRM-\d+', result.stdout):
+            if result.returncode == 0 and paired_warnings is not None:
+                from .list_placeholder import warning_item
+                paired_warnings.append(warning_item(result.stdout))
+                return
             raise ExtractionError('Oracle extraction reported an error or warning; inspect the module in Forms Builder.')
 
     def run(self, args: list[str], cwd: Path, forms_path: Path) -> None:
@@ -136,6 +140,9 @@ class LinuxOracleFormsBackend(OracleFormsBackend):
             self._run(args, cwd, forms_path, Path(private))
 
     def extract(self, source: Path, destination: Path) -> Path:
+        return self._extract(source, destination)
+
+    def _extract(self, source: Path, destination: Path, *, paired_warnings=None) -> Path:
         source, destination = _path(source), _path(destination)
         safe_name(source.name)
         ext = source.suffix.lower()
@@ -172,7 +179,8 @@ class LinuxOracleFormsBackend(OracleFormsBackend):
                           [str(self.java), '-cp', ':'.join(map(str, self.jars)),
                            'oracle.forms.util.xmltools.Forms2XML'])
                 self._run([*prefix, 'DUMP=' + self.dump_mode, 'USE_PROPERTY_IDS=NO',
-                           'OVERWRITE=NO', str(staged)], private, source.parent, private)
+                           'OVERWRITE=NO', str(staged)], private, source.parent, private,
+                          **({'paired_warnings': paired_warnings} if paired_warnings is not None else {}))
             if digest(_read_bounded(source, MAX_RAW_BYTES)) != before:
                 raise ExtractionError('Source changed during extraction; no package released.')
             if digest(_read_bounded(staged, MAX_RAW_BYTES)) != before:

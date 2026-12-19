@@ -118,7 +118,11 @@ def prepare_native_source(source: Path, output_root: Path, *, oracle_home=None,
                     or getattr(backend, 'dump_mode', None) != mode):
                 raise NativePreparationError('Native backend does not declare the requested bounded dump mode.')
             destination = job / 'native' / mode.lower()
-            result = backend.extract(source, destination)
+            notices = []
+            if preparation_mode == development.MODE and type(backend) is LinuxOracleFormsBackend:
+                result = backend._extract(source, destination, paired_warnings=notices)
+            else:
+                result = backend.extract(source, destination)
             expected = destination / xml_name
             if Path(result) != expected or getattr(backend, 'dump_mode', None) != mode:
                 raise NativePreparationError('Native backend returned an unexpected artifact or dump mode.')
@@ -138,7 +142,12 @@ def prepare_native_source(source: Path, output_root: Path, *, oracle_home=None,
                               'input_sha256': binary_hash, 'output_sha256': output_hash,
                               'original_unchanged': True})
 
+            if notices:
+                tool_runs[-1]['list_warning_item'], = notices
+
         if preparation_mode == development.MODE:
+            from .list_placeholder import verify_pair
+            verify_pair(paired, tool_runs, binary_hash)
             reviews = {variant: development.review_xml(xml_name, paired[mode], native=True)
                        for variant, mode in (('overridden', 'OVERRIDDEN'), ('all', 'ALL'))}
             if any(review['finding_count'] for review in reviews.values()):

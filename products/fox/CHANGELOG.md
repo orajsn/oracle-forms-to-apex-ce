@@ -200,6 +200,23 @@ runtime verification or business acceptance. Unsupported mappings remain explici
 Remove an extra trailing blank line reported by the staged whitespace check.
 No runtime behavior, generated asset or software version changes.
 
+## [0.57.17] - 2026-12-19
+
+### [fix] Recognize a verified trailing blank choice without inventing its meaning
+Impact: A source-preserving FMB job can continue past one specific Oracle
+list warning when both XML views prove the same literal blank last option.
+Change: Require a unique item and matching module, block, source digest,
+ordered entries, contiguous indices and identical warnings. Keep original
+bytes and surface the affected field for review. Standalone and masked
+extraction still reject warnings; credentials and additional diagnostics block.
+Delivery: Private pilot source; no public web deployment.
+Verification: A real previously blocked FMB passed paired extraction, adopted
+its preserved XML and generated an offline SQLcl-validated ZIP. The affected
+field and entry number were retained. Synthetic UI and negative tests cover
+warning combinations, ambiguous identities and mismatched XML. The package was
+not imported or business accepted.
+Remaining: This does not implement the list widget or establish its business meaning.
+
 ## [0.57.16] - 2026-11-24
 
 ### [improvement] Initialize a stored price from the new-record trigger
