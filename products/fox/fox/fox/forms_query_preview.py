@@ -7,6 +7,7 @@ from .forms_query_refresh import _need, _bind, parse_refresh, MEMBER
 from .forms_behavior_plan import _source_objects
 from . import forms_query_action as actions
 from .forms_query_key_guard import find_guard
+from .forms_query_equivalence import include_siblings, with_capacity
 from .forms_query_origin import describe, key_checks, key_expression
 
 
@@ -125,6 +126,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
             groups.setdefault(group, []).append(dict(unit=u['id'], item=item['id'], line=owner['location']['line']))
     occupied = {int(m[1]) for f in files if (m:=re.fullmatch(r'pages/p(\d+)-[^/]+\.apx',f))}
     pages, links, tickets = [], {}, []
+    additions=include_siblings(groups,owners,by_id,objects)
     for (module,bid,body), callers in groups.items():
         if len(callers)<2 or any(owners[x['item']]!=1 for x in callers):
             continue
@@ -141,6 +143,12 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
             key_id = mapping[query['key']]['source_item_id']
             routing = describe(dict(callers=callers,source_module_id=module,source_block_id=bid),
                                objects,props,key_id)
+            guard = find_guard(query,routing,groups,by_id,objects,block)
+            extended = with_capacity(callers,additions.get((module,bid,body),[]),guard,objects)
+            if extended is not callers:
+                callers = extended
+                routing = describe(dict(callers=callers,source_module_id=module,source_block_id=bid),
+                                   objects,props,key_id)
             output, button, sql = _render(page,query,table,mapping,fields,target,len(callers),
                                           policy=routing['key_policy'])
             amended = _append(old, button)
@@ -158,7 +166,10 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
             key_item=mapping[query['key']]['source_item_name'],
             original_reads=False,original_writes=False,original_join=False,commit=False,
             whole_trigger_converted=False))
-        guard = find_guard(query,routing,groups,by_id,objects,block)
+        variants = {c['unit']:by_id[c['unit']]['sha256'] for c in callers
+                    if by_id[c['unit']]['sha256']!=body}
+        if variants:
+            pages[-1]['variant_unit_sha256']=variants
         ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing, guard)
         if 'key_guard' in ticket:
             extra=ticket['key_guard']
@@ -169,7 +180,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
         tickets.append(ticket)
         for caller in callers:
             links[caller['unit']]=dict(operation_id=ident,native_page=file,page_id=page,
-                source_unit_id=caller['unit'],source_unit_sha256=body,
+                source_unit_id=caller['unit'],source_unit_sha256=variants.get(caller['unit'],body),
                 whole_source_unit_converted=False,plan_member=MEMBER)
             if ticket['status']=='session_action_generated':
                 links[caller['unit']].update(action_page=ticket['page_id'],action_member=actions.MEMBER)

@@ -175,10 +175,15 @@ def checked_output(c, root, run, *, interface_csv=False):
                     or any(group[k] is not False for k in ('original_reads', 'original_writes',
                                                           'original_join', 'commit', 'whole_trigger_converted'))):
                 raise ValueError('Query preview is not a partial synthetic page.')
+            variants=group.get('variant_unit_sha256',{})
+            if (not isinstance(variants,dict) or not set(variants).issubset({x['unit'] for x in group['callers']})
+                    or len(group['callers'])-len(variants)<2):
+                raise ValueError('Invalid query variant evidence.')
             for caller in group['callers']:
                 uid = caller['unit']
                 unit = by_id[uid]
-                if (uid in seen or unit['source_unit_sha256'] != group['source_unit_sha256']
+                if (uid in seen or unit['source_unit_sha256'] != variants.get(uid,group['source_unit_sha256'])
+                        or unit['target']['source_unit_sha256'] != unit['source_unit_sha256']
                         or unit['target']['operation_id'] != group['operation_id']
                         or unit['target']['native_page'] != group['page_file']
                         or unit['status'] == 'generated_wired_adapted'):

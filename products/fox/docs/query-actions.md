@@ -192,6 +192,27 @@ runs the shared routine. Check the saved result and `routing` in
   be mistaken for a successful refresh. Test two browser sessions and two
   overlapping submissions in one session separately.
 
+## Whitespace-only variants
+
+Starting in 0.66.1, a field with a single Execute Query handler can join
+an existing repeated group in its own module and block when the entire
+handler parses and the token sequences match exactly. Only ordinary spaces,
+tabs and line breaks between tokens are ignored. Quoted values, line comment
+content and boundaries, identifier spelling, case, operators and additional
+statements remain significant.
+
+FOX appends qualifying choices without changing the earlier choices or the
+primary operation ID for the same input. The preview receipt records each
+additional unit's own source digest in `variant_unit_sha256`. The original
+XML and per-unit ledger retain the actual source. A changed XML revision
+still needs new validation. Two competing repeated groups are not merged.
+If additional fields would exceed selector capacity or collide by label,
+the original choices remain and the extras stay unresolved.
+
+This extends the manual selector, not automatic keyboard routing. A validation
+guard, an extra insert or an ambiguous quoted expression cannot qualify as
+a spacing difference. Existing downloads are not regenerated.
+
 ## Key field length check
 
 In 0.66.0 the key field can appear alongside the shared origins under one

@@ -239,6 +239,19 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.66.1] - 2026-12-21
+
+### [improvement] Include query fields that differ only in token spacing
+
+Impact: A field no longer loses its manual query choice because a complete
+matching trigger has different spaces or line breaks between tokens.
+Change: Require the same block, complete grammar and exact token sequence.
+Keep literal and comment content intact. Preserve individual unit hashes,
+the primary group and existing origin tokens. Ambiguity stays unconverted.
+Verification: Offline SQLcl accepted both real XML regenerations. One added
+a single origin, preserving all previous choices and both SQL statements.
+Delivery: Source only. Existing exports, installations and public UI unchanged.
+
 ## [0.66.0] - 2026-12-21
 
 ### [feature] Preserve a separate key-field rejection before a shared query

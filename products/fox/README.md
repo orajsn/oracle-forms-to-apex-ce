@@ -1,5 +1,8 @@
 # FOX: Form to APEX
 
+**Query spacing (0.66.1):** FOX keeps additional source-field choices
+when only whitespace between tokens differs. [Matching rules](docs/query-actions.md#whitespace-only-variants).
+
 **Key-specific query checks (0.66.0):** When the source proves that only
 one field rejects a particular key length, the generated action checks
 that field separately. [Scope and limitations](docs/query-actions.md#key-field-length-check).

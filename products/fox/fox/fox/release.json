@@ -1,9 +1,9 @@
 {
-  "version": "0.66.0",
+  "version": "0.66.1",
   "released_on": "2026-12-21",
-  "title": "Keep key-field query validation separate",
+  "title": "Recognize additional query fields despite spacing differences",
   "changes": [
-    "A recognized key-field length rejection is enforced only when that field is selected. Unsupported key handlers remain separate and shared choices keep their previous behavior."
+    "When a field differs only in spacing between tokens, it can join the same repeated query. Source text, individual hashes and existing choices are preserved."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

@@ -99,6 +99,21 @@ def publish_prepared_fixture(client, docs):
         source_history.publish_upload(db,pid,[doc],time.time(),owner)
 
 
+def test_format_variant_history_keeps_original_identity(client):
+    from test_query_equivalence import variant
+    publish_prepared_fixture(client,[variant(rename=True)])
+    c, _, pid, _, run = finish(client, [])
+    ticket, = run['query_actions']
+    assert ticket['routing']['key_in_group']
+    assert run['query_previews'][0]['callers']==3
+    assert run['generated_units']==0 and run['unsupported_units']==3
+    assert c.get(f'/api/projects/{pid}/xml-mapping').json()['runs']==[run]
+    response=c.get(run['download_url'])
+    assert response.status_code==200 and jobs.sha(response.content)==run['package_sha256']
+    metadata=json.loads(_members(response.content)['fox-package/query-refresh.json'])
+    assert len(metadata['groups'][0]['variant_unit_sha256'])==1
+
+
 def test_key_field_guard_reaches_saved_output(client):
     from test_query_key_guard import sample
     publish_prepared_fixture(client, sample(rename=True))
