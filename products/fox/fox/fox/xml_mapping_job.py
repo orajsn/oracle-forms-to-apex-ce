@@ -160,6 +160,34 @@ def checked_output(c, root, run, *, interface_csv=False):
         details['checkbox_drafts'] = checkbox_summary
     details['discrepancies'] = _discrepancy_fields(metadata, ledger, gaps, files)
     details['interface_summary'] = _interface_fields(metadata, files)
+    if 'query_refresh_sha256' in metadata:
+        raw = files['fox-package/query-refresh.json']
+        receipt = json.loads(raw)
+        if (sha(raw) != metadata['query_refresh_sha256']
+                or receipt['source_binding'] != snapshot['source_binding']
+                or receipt['scope'] != 'prejoined_synthetic_projection_only'):
+            raise ValueError('Saved query preview evidence changed.')
+        details['query_previews'] = []
+        by_id = {u['source_unit_id']: u for u in ledger['code_units']}
+        seen = set()
+        for group in receipt['groups']:
+            if (group['page_file'] not in files or group['entry'] not in files
+                    or any(group[k] is not False for k in ('original_reads', 'original_writes',
+                                                          'original_join', 'commit', 'whole_trigger_converted'))):
+                raise ValueError('Query preview is not a partial synthetic page.')
+            for caller in group['callers']:
+                uid = caller['unit']
+                unit = by_id[uid]
+                if (uid in seen or unit['source_unit_sha256'] != group['source_unit_sha256']
+                        or unit['target']['operation_id'] != group['operation_id']
+                        or unit['target']['native_page'] != group['page_file']
+                        or unit['status'] == 'generated_wired_adapted'):
+                    raise ValueError('Inconsistent query key coverage.')
+                seen.add(uid)
+            details['query_previews'].append(dict(page=group['page_id'], entry=group['report_page_id'],
+                key=group['key_item'], callers=len(group['callers']), clear=group['pattern']['clear'],
+                projected=len(group['pattern']['projection']), visible=len(group['visible_columns']),
+                filters=len(group['pattern']['filters'])))
     if 'supporting_inputs' in metadata:
         evidence = json.loads(files[xml_supporting_inputs.MEMBER])
         changes = [r for r in evidence['declaration_changes'] if all(len(r[k]) <= 1000 for k in ('kind','target','routine','source'))]

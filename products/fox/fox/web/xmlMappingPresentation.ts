@@ -20,7 +20,8 @@ export type CheckboxDrafts = {
  original_access_rights_proven:false; record_entry_initialization_implemented:false;
  durable_synthetic_save:false; customer_table_writes:false; runtime_verified:false; business_accepted:false;
 };
-export type MappingRun = {checkbox_drafts?:CheckboxDrafts;rate_field_coverage?:RateFieldCoverage;parent_rates?:ParentRates;rate_numbers?:RateNumbers;supporting_inputs?:SupportingInputs;saved_source_binding?:string;id:string;request_id:string|null;project_id:string;source_hash:string;selected_source_set_id:string|null;state:'QUEUED'|'PROCESSING'|'GENERATED'|'ATTENTION';message:string;created:number;updated:number;format_validated:boolean;generated_units:number|null;unsupported_units:number|null;total_units:number|null;download_url:string|null;package_sha256:string|null;current_source:boolean;runtime_verified:false;business_behavior_accepted:false;conversion_profile:'xml-mapping-v1';item_validation_summary?:{wired:number;partial:number;encoded_only:number}|null;interface_summary?:{records:number;csv_available:boolean;json_available:boolean;detail_limited:boolean;size_limited:boolean}|null;synthetic_save_summary?:{screens:number;before_write_events:number}|null;lookup_summary?:{generated_lookup_handlers:number;original_reads_enabled:false}|null;buffer_summary?:{record_validation_flows:number}|null;policy_summary?:{rules_generated_unwired:number}|null;context_summary?:{relations_generated:number;relations_not_converted:number;assignments_generated_unwired:number}|null;gap_summary?:Record<GapCategory,number>|null;gaps_available?:boolean;gaps?:MappingGap[];discrepancies?:Discrepancies|null};
+export type QueryPreview = {page:number;entry:number;key:string;callers:number;clear:'delete'|'truncate';projected:number;visible:number;filters:number};
+export type MappingRun = {query_previews?:QueryPreview[];checkbox_drafts?:CheckboxDrafts;rate_field_coverage?:RateFieldCoverage;parent_rates?:ParentRates;rate_numbers?:RateNumbers;supporting_inputs?:SupportingInputs;saved_source_binding?:string;id:string;request_id:string|null;project_id:string;source_hash:string;selected_source_set_id:string|null;state:'QUEUED'|'PROCESSING'|'GENERATED'|'ATTENTION';message:string;created:number;updated:number;format_validated:boolean;generated_units:number|null;unsupported_units:number|null;total_units:number|null;download_url:string|null;package_sha256:string|null;current_source:boolean;runtime_verified:false;business_behavior_accepted:false;conversion_profile:'xml-mapping-v1';item_validation_summary?:{wired:number;partial:number;encoded_only:number}|null;interface_summary?:{records:number;csv_available:boolean;json_available:boolean;detail_limited:boolean;size_limited:boolean}|null;synthetic_save_summary?:{screens:number;before_write_events:number}|null;lookup_summary?:{generated_lookup_handlers:number;original_reads_enabled:false}|null;buffer_summary?:{record_validation_flows:number}|null;policy_summary?:{rules_generated_unwired:number}|null;context_summary?:{relations_generated:number;relations_not_converted:number;assignments_generated_unwired:number}|null;gap_summary?:Record<GapCategory,number>|null;gaps_available?:boolean;gaps?:MappingGap[];discrepancies?:Discrepancies|null};
 export type MappingOverview = {project_id:string;source_hash:string;selected_source_set_id:string|null;source_binding:string|null;catalog_sha256:string;available:boolean;reason:string|null;source_count:number|null;code_unit_count:number|null;scope_notice:string;runs:MappingRun[]};
 const record=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -93,6 +94,20 @@ export function parseRun(value:unknown,source:SourceBinding,expectedId?:string,e
   const short=(v:unknown)=>typeof v==='string'&&v.length<=1000;
   const parts=(v:unknown)=>Array.isArray(v)&&v.length<=2&&v.every(short);
   if(value.state!=='GENERATED'||!record(s)||!exactKeys(s,['files','declaration_changes','limited','source_execution'])||typeof s.limited!=='boolean'||s.source_execution!==false||!Array.isArray(s.files)||s.files.length>50||!s.files.every((f:unknown)=>record(f)&&exactKeys(f,['name','role'])&&nonempty(f.name)&&short(f.name)&&nonempty(f.role)&&short(f.role))||!Array.isArray(s.declaration_changes)||s.declaration_changes.length>100||!s.declaration_changes.every((d:unknown)=>record(d)&&exactKeys(d,['kind','target','routine','source','before','after','previous_missing_parts','missing_parts'])&&['kind','target','source','before','after'].every(k=>nonempty(d[k])&&short(d[k]))&&short(d.routine)&&['source_missing','routine_unconfirmed','declaration_found'].includes(d.before as string)&&['source_missing','routine_unconfirmed','declaration_found'].includes(d.after as string)&&parts(d.previous_missing_parts)&&parts(d.missing_parts)))return null;
+ }
+ if(value.query_previews!==undefined){
+  const groups=value.query_previews;
+  if(value.state!=='GENERATED'||!Array.isArray(groups)||!groups.length||groups.length>20)return null;
+  const pages=new Set<number>();let total=0;
+  for(const g of groups){
+   if(!record(g)||!exactKeys(g,['page','entry','key','callers','clear','projected','visible','filters'])||
+      !integer(g.page)||g.page<9100||g.page>=9200||pages.has(g.page)||!integer(g.entry)||g.entry<1||
+      !nonempty(g.key)||g.key.length>128||!integer(g.callers)||g.callers<2||
+      !['delete','truncate'].includes(String(g.clear))||!integer(g.visible)||!integer(g.projected)||
+      g.visible<1||g.visible>g.projected||g.projected>255||!(g.filters===0||g.filters===2))return null;
+   total+=g.callers;pages.add(g.page);
+  }
+  if(!integer(value.unsupported_units)||total>value.unsupported_units)return null;
  }
  if(value.rate_field_coverage!==undefined){
   const r=value.rate_field_coverage;

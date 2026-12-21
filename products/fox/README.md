@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Repeated query actions (0.60.0):** FOX identifies identical item-level
+refresh routines in the same block. Each eligible group gets one native APEX
+report over the synthetic projection. The output identifies its page, key
+and outstanding work. See [what is mapped and what is not](docs/query-refresh.md).
+
 **Hosted intake 0.57.17:** When both Oracle XML views prove the same trailing
 blank list option, FOX can retain it and flag the field for review. The tool
 does not guess its business meaning. This is limited to source-preserving FMB

@@ -202,7 +202,10 @@ def mapping_catalog():
     rules.append(("fox.checkbox.session-draft", "A complete changed-checkbox event and exact stored checkbox values are proved from fresh source.",
                   "Open a separate selected-row synthetic session draft from the existing report.",
                   "Only exact checked/unchecked values are admitted. Record entry, original permissions, source NULL/other display behavior and database Save remain separate; no whole source unit is counted as converted."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 31,
+    rules.append(("fox.query.synthetic-refresh", "Repeated item query keys, one proven block and complete restricted refresh grammar.",
+                  "A key-bound report over prejoined synthetic rows; the shared stage is not modified.",
+                  "Original joins, table clearing, transaction boundaries and event timing require review."))
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 32,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -212,7 +215,7 @@ def mapping_catalog():
                                 "forms_checkbox_group.py", "forms_checkbox_workspace.py",
                                 "xml_supporting_inputs.py", "intake.py",
                                 "forms_facts.py", "forms_understanding_packet.py", "forms_blueprint.py", "forms_mapping_gaps.py", "forms_relation_plan.py", "forms_assignment_plan.py", "forms_policy_plan.py", "forms_order_rules.py", "forms_buffer_plan.py", "forms_discrepancies.py", "forms_lookup_plan.py", "forms_guarded_query.py", "forms_session_defaults.py", "forms_manifest_filter.py", "forms_record_entry.py", "forms_draft_policy.py", "forms_synthetic_save.py", "forms_lov_return.py", "forms_master_detail.py", "forms_detail_clear.py", "forms_item_validation.py", "forms_draft_providers.py", "forms_interface_inventory.py", "forms_approval_plan.py", "forms_approval_action.py",
-                                "forms_staged_query_plan.py", "forms_staged_query.py",
+                                "forms_staged_query_plan.py", "forms_staged_query.py", "forms_query_refresh.py", "forms_query_preview.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
                                 "forms_item_entry_workflow.py", "forms_gap_requirements.py",
@@ -1219,6 +1222,8 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
                 raise ValueError("Two mappings claim the same source unit.")
             source_adapters[uid] = (operation, reason)
     ordered = {op["source_unit_id"]: op for op in order_receipt["generated_operations"]}
+    from .forms_query_preview import attach as attach_query_previews
+    refresh_units = attach_query_previews(documents, packet, chunks, trace, files)
     coverage = deepcopy(coverage)
     for row in coverage:
         uid = row["source_unit_id"]
@@ -1272,6 +1277,10 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
         if effect and row["status"] != "generated_wired_adapted":
             row["reason"] = effect["reason"]
         uid = row["source_unit_id"]
+        if uid in refresh_units:
+            if row["status"] == "generated_wired_adapted" or row.get("encoding_status") or uid in staged_units:
+                raise ValueError("Two mappings claim the same repeated query key.")
+            row.update(reason="synthetic_refresh_partial", preview_page=refresh_units[uid]["page_id"])
         if uid in staged_units:
             if row["status"] == "generated_wired_adapted" or row.get("encoding_status") == "generated_unwired":
                 raise ValueError("Two mappings claim the same staging trigger.")
@@ -1423,6 +1432,8 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             row.update(rule_id='fox.workflow.xml-item-entry',target=entry_targets[uid])
         if uid in delete_targets:
             row.update(rule_id="fox.delete.source-workflow", target=delete_targets[uid])
+        if uid in refresh_units:
+            row.update(rule_id="fox.query.synthetic-refresh", target=deepcopy(refresh_units[uid]))
         if uid in staged_units:
             row.update(rule_id="fox.query.staged-refresh", target=staged_units[uid])
         if uid in approval_units:
@@ -1633,6 +1644,13 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             b'Record-entry initialization, original permissions, database Save and whole Forms events remain separate. '
             b'No source unit is counted as converted by this partial adapter. Oracle compilation, installed APEX behavior '
             b'and business acceptance remain unverified.\n')
+    if refresh_units:
+        metadata["query_refresh_sha256"] = _sha(files["fox-package/query-refresh.json"])
+        files["fox-package/README.md"] += (
+            b"\n## Repeated query keys\nOpen Query preview on the source report. Enter a key and refresh. "
+            b"Use prejoined synthetic rows only. The application does not clear or populate a staging table, "
+            b"execute source SQL, or commit. Check query-refresh.json for ordered column mappings, exact callers, "
+            b"outer join, predicates and unresolved schema ownership. No whole trigger is counted as converted.\n")
     metadata["apex_members"] = _apex_members(files)
     extra = xml_supporting_inputs.attach(files, metadata, documents, supporting)
     if extra:

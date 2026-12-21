@@ -1,9 +1,9 @@
 {
-  "version": "0.57.17",
-  "released_on": "2026-12-19",
-  "title": "Preserve a verified trailing blank choice during hosted preparation",
+  "version": "0.60.0",
+  "released_on": "2026-12-21",
+  "title": "Preview repeated queries without clearing shared tables",
   "changes": [
-    "The two Oracle XML views must agree on the exact list and its blank last entry. FOX keeps the entry and flags its behavior for review."
+    "Recognized query keys share a read-only APEX preview over synthetic rows. Original joins and transaction effects remain review items."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

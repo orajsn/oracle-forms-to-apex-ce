@@ -1,0 +1,13 @@
+<FormModule Name="ORDER_SEARCH">
+  <Block Name="SHIP" DatabaseBlock="true" QueryDataSourceType="Table" QueryDataSourceName="WORKSET">
+    <Item Name="CODE" ColumnName="CODE" ItemType="Text Item" DatabaseItem="true" DataType="Char" MaximumLength="20">
+      <Trigger Name="KEY-EXEQRY" TriggerText="begin delete from LAB.WORKSET; commit; insert into LAB.WORKSET (CODE,LOCATION,FLAG) select IDENTIFIER,ORIGIN,STATE from LAB.ORDERS, LAB.LOCATIONS where IDENTIFIER = :SHIP.CODE and IDENTIFIER = OPTIONAL_KEY(+); commit; execute_query; end;" />
+    </Item>
+    <Item Name="LOCATION" ColumnName="LOCATION" ItemType="Text Item" DatabaseItem="true" DataType="Char" MaximumLength="20">
+      <Trigger Name="KEY-EXEQRY" TriggerText="begin delete from LAB.WORKSET; commit; insert into LAB.WORKSET (CODE,LOCATION,FLAG) select IDENTIFIER,ORIGIN,STATE from LAB.ORDERS, LAB.LOCATIONS where IDENTIFIER = :SHIP.CODE and IDENTIFIER = OPTIONAL_KEY(+); commit; execute_query; end;" />
+    </Item>
+    <Item Name="FLAG" ColumnName="FLAG" ItemType="Text Item" DatabaseItem="true" DataType="Char" MaximumLength="20">
+      <Trigger Name="KEY-EXEQRY" TriggerText="begin delete from LAB.WORKSET; commit; insert into LAB.WORKSET (CODE,LOCATION,FLAG) select IDENTIFIER,ORIGIN,STATE from LAB.ORDERS, LAB.LOCATIONS where IDENTIFIER = :SHIP.CODE and IDENTIFIER = OPTIONAL_KEY(+); commit; execute_query; end;" />
+    </Item>
+  </Block>
+</FormModule>

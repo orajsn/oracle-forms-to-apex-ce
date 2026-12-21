@@ -159,6 +159,10 @@ def classify_gaps(packet, chunks, coverage):
                 action += ' Verify the scoped deletes on ' + ' and '.join(requirements['delete_tables']) + '.'
             if requirements['requests_database_commit']:
                 message += ' The trigger requests a database commit before it deletes matching child rows.'
+        elif reason == 'synthetic_refresh_partial':
+            category = 'engine_context'
+            message = f"Query preview {row['preview_page']} filters prejoined synthetic rows by key. It never clears a shared table or commits."
+            action = 'Verify both source tables, outer-join ownership, duplicate matches and transaction visibility before replacing this query key.'
         elif reason == 'staged_query_partly_connected':
             category = 'engine_context'
             message = 'Execute query can refresh staged rows for the entered key in the APEX session. Other database callers may depend on the original staging table and transaction.'

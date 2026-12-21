@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 import zipfile
-from contextlib import asynccontextmanager, closing
+from contextlib import asynccontextmanager, closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -389,11 +389,15 @@ def create_app(data_dir: Path | None = None, enable_worker: bool = True, *,
     origin=os.getenv('FOX_PUBLIC_ORIGIN','http://127.0.0.1:8100').rstrip('/')
     admin=os.getenv('FOX_ADMIN_USERNAME','jason')
     stored_hash=os.getenv('FOX_PASSWORD_HASH','')
+    @contextmanager
     def db():
-        c=sqlite3.connect(database.as_uri() + '?mode=rw',uri=True,timeout=30) if fresh else sqlite3.connect(database,timeout=30)
-        c.row_factory=sqlite3.Row
-        c.execute('PRAGMA foreign_keys=ON')
-        return c
+        # SQLite's own context commits/rolls back, but never closes the handle.
+        target = database.as_uri() + '?mode=rw' if fresh else database
+        with closing(sqlite3.connect(target, uri=bool(fresh), timeout=30)) as c:
+            c.row_factory = sqlite3.Row
+            c.execute('PRAGMA foreign_keys=ON')
+            with c:
+                yield c
     if fresh is None:
         with db() as c:
             initialize_storage_schema(c)
@@ -415,7 +419,7 @@ def create_app(data_dir: Path | None = None, enable_worker: bool = True, *,
         if fresh is not None:
             # F hands off DELETE mode so fenced reads create no WAL sidecars.
             # Only the admitted transition restores normal WAL operation.
-            with closing(db()) as c:
+            with db() as c:
                 if c.execute('PRAGMA journal_mode=WAL').fetchone()[0] != 'wal':
                     raise FreshStartupError('FRESH_WAL_TRANSITION_UNCONFIRMED')
             initialize_verification(root, verifier_config)

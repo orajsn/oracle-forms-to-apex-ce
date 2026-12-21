@@ -200,6 +200,23 @@ runtime verification or business acceptance. Unsupported mappings remain explici
 Remove an extra trailing blank line reported by the staged whitespace check.
 No runtime behavior, generated asset or software version changes.
 
+## [0.60.0] - 2026-12-21
+
+### [feature] Share a read-only query preview across repeated form actions
+Impact: The output shows which repeated Execute Query actions share one
+generated report, its input key and how many columns are directly mapped.
+Change: Recognize complete, source-bound whole-table reset and reload patterns.
+Replace shared staging writes with a bound filter on prejoined synthetic rows.
+Retain original projection order, optional join, caller locations and unresolved
+transaction details in the package. Keep every original action unfinished.
+Include the public preview connection-lifetime fix and allow large admissions
+to return without repeating uncertain requests.
+Verification: Both real modules produced SQLcl-validated packages; Oracle ran
+the extracted read-only report statements on synthetic inputs. See the
+[scope and test cases](docs/query-refresh.md).
+Remaining: No original join, clearing, database commit or legacy-event timing
+is enabled. APEX runtime and customer acceptance are not asserted.
+
 ## [0.57.17] - 2026-12-19
 
 ### [fix] Recognize a verified trailing blank choice without inventing its meaning
