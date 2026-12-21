@@ -59,10 +59,14 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
   {unknown&&<p className="fw-notice" role="status">The previous request outcome is unknown. Review saved history and contact the operator if it cannot be found. Starting another run is locked.</p>}
   {overview&&!overview.available&&<p className="fw-notice">{overview.reason||'Mapping is not available for this source version. Add the complete supported Forms XML source set and refresh status.'}</p>}
   {overview&&<p className="fw-small">{overview.scope_notice} Sources: {mappingCount(overview.source_count)} · Code units: {mappingCount(overview.code_unit_count)}</p>}
+  {!outputOnly&&<p className="fw-small">Prototype mode · No DBA access needed. For supported queries, FOX infers test tables and includes sample data. Customer mappings remain unverified.</p>}
   {!outputOnly&&<><fieldset className="fw-confirmations"><legend>Before you generate</legend><label className="fw-check"><input type="checkbox" checked={termsAccepted} disabled={busy||posting||unknown} onChange={e=>setTermsAccepted(e.target.checked)}/>I agree to process these files on the FOX server and generate a partial APEX package using synthetic data.</label></fieldset><button type="button" aria-label="Generate APEX package" aria-busy={posting} disabled={busy||posting||loading||unknown||!overview?.available||!termsAccepted||Boolean(active)} onClick={()=>void start()}>{posting?'Checking source and preparing the package…':'Generate APEX package'}</button></>}
   <h3>Saved mapping runs</h3>{!loading&&runs.length===0&&<p>No mapping runs reported for this project.</p>}
   {runs.map(run=>{const url=safeDownload(run,projectId,source.source_hash,source.selected_source_set_id);return <article className="xml-mapping-run" key={run.id}><div className="fw-detail-heading"><strong>{mappingLabel(run.state)}</strong><span className="fw-badge fw-neutral">{run.current_source?'Current source':'Earlier source'}</span></div><p>{run.message}</p>
   {run.query_actions?.map(a=><section key={a.preview} className="fw-notice">
+   {a.inferred&&<><strong>Prototype generated · Inferred tables</strong>
+    <p>Install supporting-schema.sql and sample-data.sql in a test schema. Open Run query {a.page}, choose a field and try A (two matches), B (one) or Z (none).</p>
+    <details><summary>Connect customer tables later</summary><p>Review column-mapping.csv. Attach the reviewed result of <code style={{overflowWrap:'anywhere'}}>{a.request_file}</code> as {a.filename} and generate a new version. No customer integration has been verified.</p></details></>}
    {a.routing&&<div>
     <strong>Query key: {run.query_previews?.find(p=>p.page===a.preview)?.key}</strong>
     <p>{!a.routing.maximum||a.routing.maximum>4000||a.routing.semantics==='UNSUPPORTED'||a.routing.case==='UNSUPPORTED'?'Check the field format before querying.':<>Limit: {a.routing.maximum} {a.routing.semantics==='BYTE'?'bytes':a.routing.semantics==='CHAR'?'characters':'single-byte characters until the length rule is confirmed'}. {a.routing.case!=='PRESERVE'&&<>Use ASCII input. FOX matches in {a.routing.case.toLowerCase()}case.</>}</>}</p>
@@ -77,7 +81,7 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
      <p>See query-actions.json in the package. Attach <code>{a.filename}</code> with its header and column definitions, then generate again. Status: {a.reason?.replaceAll('_',' ').toLowerCase()}.</p>
     </details></>}
   </section>)}
-  {run.query_previews?.map(q=><section key={q.page} className="fw-notice query-preview" aria-label={'Query preview '+q.page}>
+  {run.query_previews?.filter(q=>!run.query_actions?.some(a=>a.preview===q.page&&a.inferred)).map(q=><section key={q.page} className="fw-notice query-preview" aria-label={'Query preview '+q.page}>
    <strong>{q.callers} repeated query actions share one read-only preview</strong>
    <p>On report page {q.entry}, open <b>Query preview {q.page}</b>. Enter {q.key} and select Refresh results. A blank key shows no rows.</p>
    <p>{q.visible} of {q.projected} projected columns have direct report fields. {q.filters===2?'The non-empty and fixed-value filters are included.':''}</p>

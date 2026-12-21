@@ -40,6 +40,13 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.evaluate(()=>Object.assign(window.f.runs[0].query_actions[0],{page:9200,reason:null}));
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByText('Run query 9200 generated').waitFor();
+ await page.evaluate(()=>{window.f.runs[0].query_actions[0].inferred=true;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Prototype generated · Inferred tables').waitFor();
+ await page.getByText('Connect customer tables later').click();
+ await page.getByText(/Review column-mapping.csv/).waitFor();
+ assert.equal(await page.getByText('2 repeated query actions share one read-only preview').count(),0);
+ await page.screenshot({path:path.join(output,'prototype-default.png'),fullPage:true});
  await page.getByText(/Shared updates and keyboard events/).waitFor();
  await page.screenshot({path:path.join(output,'query-generated.png'),fullPage:true});
  await page.evaluate(()=>{window.f.runs[0].query_actions[0].preview=9101;});

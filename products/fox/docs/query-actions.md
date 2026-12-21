@@ -7,9 +7,61 @@ one bound text key and either zero filters or the recognized pair of
 non-null and equality filters. This is a **manual button adaptation**, not
 a claim of legacy keyboard, commit, validation or error equivalence.
 
+## Prototype mode (default)
+
+With no query contract attached, the supported pattern above no longer waits
+for database access. FOX generates a runnable candidate with **inferred**
+test tables, a native query page, sample keys and a mapping file. This changes
+neither the original Forms code nor the customer's database. The shared reset
+and commit behavior remains an explicit gap. Other constructs can still
+require remediation.
+
+1. Upload the FMB using hosted preparation. Review the extracted module and
+   generate the synthetic APEX package. Keep the ZIP private: the evidence
+   directory may contain the original XML.
+2. Use a clean test schema. Check for collisions before creating objects.
+   Review and run `fox-package/supporting-schema.sql` once, then
+   `fox-package/sample-data.sql`. Commit only after successful seeding.
+   Do not run the source evidence or replay a partial installation.
+3. Import the validated native APEXlang into a **new** application. The
+   application export does not replace the test schema or sample rows.
+   Navigate from the owning report to **Run query**, choose a source field,
+   enter a key and select **Execute query**. Try A (two matching rows), B
+   (one match), D (no optional match; a filter may exclude it), and Z
+   (orphan only, no results). The preview remains a separate snapshot.
+4. Inspect `fox-package/column-mapping.csv`. A row is present for every
+   projected value, including positions without a screen field, plus the
+   optional join endpoint. The two input roles follow the parsed table order.
+   The input key and optional endpoint are assigned to opposite sides;
+   a distinct optional key prefix suggests the placement of other fields.
+   That is a synthetic layout, **not** evidence of real column ownership.
+   Direct items supply type hints. Unmapped columns use text placeholders.
+5. To replace provisional mappings, attach the exact operation-specific
+   metadata return described below and generate a new version. A reserved
+   query attachment disables inference; stale, missing, conflicting or
+   unreviewed definitions cannot silently fall back to guessed mappings.
+   For multiple query groups provide a separate reviewed file for each.
+
+Generated means the package exists. Runnable requires a successful install
+and actual page checks. Customer integration and business acceptance are
+separate decisions. Prototype generation is not automatic production wiring.
+
+### Installed prototype evidence (0.64.0)
+
+Two independent FMB-only projects exercised the hosted extraction worker
+on JSN, not a public-site upload. Both used native APEX reports and the
+manual Run query button. Each opened with four starter rows. The first
+preserved 106 projected positions and displayed 79; the second preserved
+103 and displayed 58. A returned two rows, B and D one each, Z none.
+The filtered case excluded C and E. The uppercase case matched lowercase
+a. All 77 field choices were submitted across the two applications, with
+one timeout and a targeted fresh-session retest. Conventional exports were
+captured, not separately reimported. Unrelated pages, automatic events and
+production integration are outside the verified flow.
+
 ## Metadata request
 
-Instead of transcribing column lists, open the result's **Setup for preview**
+Instead of transcribing column lists, open **Connect customer tables later** or **Setup for preview**
 and locate the matching `fox-package/metadata-request-….sql` inside the ZIP.
 Only share the request with an authorized DBA. The ZIP itself can contain
 source. The [generic query](../fox/fox/query_metadata.sql) has bind
@@ -43,7 +95,7 @@ It is not a signature. A changed or stale schema requires a fresh extraction.
 Quoted identifiers, missing rows, unsupported types and ambiguous owners
 stay in preview. Never remove columns or change types to force approval.
 
-## From preview to Run query
+## Reviewed declarations instead of inference
 
 1. Generate the package. The results screen names the two input tables, work
    table and attachment file. In the ZIP, open

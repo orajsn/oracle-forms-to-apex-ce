@@ -5,6 +5,7 @@ from forms2apex.native_buffer import _expand_groups
 from .forms_manifest_filter import _canonical, _sha
 from .forms_query_contract import ContractError, require, requirement, resolve
 from .forms_query_metadata import request
+from . import forms_query_prototype as prototype
 from .forms_query_origin import key_expression, key_checks, selector
 
 MEMBER = 'fox-package/query-actions.json'
@@ -151,7 +152,13 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         member = f'fox-package/metadata-request-{op[:20]}.sql'
         files[member] = ask
         ticket['requirements'].update(metadata_query=member,metadata_query_sha256=_sha(ask))
-        proof = resolve(op,q,supporting,fields)
+        reserved = [row['name'].lower() for row,_ in supporting
+                    if row['name'].lower().startswith('fox-query-')]
+        inferred = not reserved
+        if inferred:
+            proof = prototype.infer(group,routing,files)
+        else:
+            proof = resolve(op,q,supporting,fields)
         if proof['snapshot'] is not None:
             snapshot = proof['snapshot']
             ticket.update(snapshot=snapshot,schema_sha256=proof['schema_sha256'],
@@ -178,8 +185,10 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         report = _report_sql(fields, slots, collection)
         code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard,guard_table)
         require(len(code.encode())<30000 and len(report.encode())<30000,'PROCESS_CAPACITY')
+        if inferred:
+            seed = prototype.sample(group,proof,inputs,select,key_expression(policy,item),files)
         output, button, _ = render(page,q,None,mapping,fields,target,len(group['callers']),
-                                    action=(report,control+_controls(code)),policy=policy)
+                                    action=(report,control+_controls(code)),policy=policy,inferred=inferred)
         entry = group['entry']
         amended = append(files[entry].decode(),button)
     except ContractError as error:
@@ -194,4 +203,6 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
                   entry=entry,inputs=inputs,key_item=item,collection=collection,
                   projection_slots=slots,select_sql=select,report_sql=report,
                   scope='synthetic_inputs_private_replacement',runtime_verified=False)
+    if inferred:
+        prototype.attach(files,ticket,group,proof,seed)
     return ticket

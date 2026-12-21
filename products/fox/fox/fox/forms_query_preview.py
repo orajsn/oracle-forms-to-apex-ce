@@ -14,7 +14,7 @@ def _append(value, addition):
     return (value[:-2] + addition + ')\n').encode()
 
 
-def _render(page, query, table, mapping, fields, target, count, *, policy, action=None):
+def _render(page, query, table, mapping, fields, target, count, *, policy, action=None, inferred=False):
     item = f'P{page}_KEY'
     key = mapping[query['key']]
     conditions = [f':{item} IS NOT NULL', key['column']+' = '+key_expression(policy,item)]
@@ -47,6 +47,9 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
         text += f" Key limit: {policy['maximum']} {units}."
         if policy['case'] in ('UPPER','LOWER'):
             text += ' Use ASCII keys only. Matching uses ' + policy['case'].lower() + 'case.'
+    if inferred:
+        text = ('Prototype: inferred tables and invented data. Choose a field, then try A for two matches, '
+                'B for one, or Z for no match. ' + text)
     scope = _expand_groups(f'''    region scope (
         name: Query preview
         type: staticContent

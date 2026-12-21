@@ -1,5 +1,25 @@
 # FOX product and UI roadmap
 
+## FOX 1.0 goal · 21 December 2026
+
+Start with a Forms application, without requiring database access. Default to
+a runnable, editable APEX prototype using synthetic data. Preserve inferred
+mappings separately from source evidence. Reviewers can supply corrected
+definitions later without rewriting the original project or older exports.
+
+- **Generated**: a source-bound package passes deterministic validation.
+- **Runnable**: the specific application has been imported and its declared
+  user flow passes in an authenticated browser.
+- **Integrated**: the customer schema, privileges and interfaces are verified.
+- **Accepted**: the business owner confirms the behavior, including failures.
+
+First milestone: prove two different real FMBs independently, with sample
+data, executable repeated queries, conventional exports and a remapping
+report. Do not equate a manual APEX action with full legacy event parity.
+Keep the destination one app per project, including multi-module projects.
+
+## Prior direction
+
 Updated 19 November 2026. The current direction below supersedes older delivery
 sequencing, not its evidence or the full product requirements.
 Implementation evidence and deployment status are separate; a started goal is

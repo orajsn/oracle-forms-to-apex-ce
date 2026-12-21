@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Prototype mode by default (0.64.0):** For supported repeated queries,
+upload the FMB without DDL. FOX generates private synthetic inputs, a sample
+script and an ordered mapping CSV. [Run the prototype](docs/query-actions.md).
+An inferred mapping is not customer integration or business acceptance.
+
 **Installed test (0.63.1):** An isolated APEX 26.1.6 application passed
 the actual Run query button, busy/retry and two-browser isolation checks
 with synthetic inputs. [Test steps and limits](docs/query-actions.md#installed-browser-test).

@@ -211,6 +211,14 @@ def checked_output(c, root, run, *, interface_csv=False):
                 raise ValueError('Inconsistent query action evidence.')
             details['query_actions'].append(dict(preview=g['page_id'],page=page,filename=filename,
                 reason=ticket.get('reason'),tables=ticket['requirements']['tables']))
+            if 'prototype' in ticket:
+                proto=ticket['prototype']
+                if (not done or proto['schema_verified'] is not False or proto['integrated'] is not False
+                        or proto['mode']!='inferred' or proto['sample_keys']!=['A','B','D','Z']
+                        or proto['mapping']!='fox-package/column-mapping.csv' or proto['mapping'] not in files
+                        or proto['sample_data']!='fox-package/sample-data.sql' or proto['sample_data'] not in files):
+                    raise ValueError('Incomplete inferred prototype evidence.')
+                details['query_actions'][-1]['inferred']=True
             request = ticket['requirements']
             if 'metadata_query' in request:
                 member = f'fox-package/metadata-request-{op[:20]}.sql'

@@ -77,7 +77,7 @@ def test_exact_callers_safe_refresh_and_interleaved_keys(reset,schema,extra,rena
     assert files['fox-package/sources/'+docs[0][0]]==docs[0][1]
     assert len(report['mapping_ledger']['code_units'])==3
     assert not any(u['status']=='generated_wired_adapted' for u in report['mapping_ledger']['code_units'])
-    assert sum(g['reason']=='synthetic_refresh_partial' for g in report['gap_report']['gaps'])==2
+    assert sum(g['reason']=='session_refresh_adapted' for g in report['gap_report']['gaps'])==2
     q=group['report_sql']
     assert q in files[group['page_file']].decode().replace(' '*16,'')
     assert b'Query preview' in files[group['entry']]

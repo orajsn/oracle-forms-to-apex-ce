@@ -102,9 +102,10 @@ def test_bound_query_request_and_action_history(client, attach):
         source_history.publish_upload(db,pid,[doc],time.time(),owner)
     c, _, pid, _, run = finish(client, [(filename,ddl)] if attach else [])
     ticket, = run['query_actions']
-    assert ticket == dict(preview=9100,page=9200 if attach else None,filename=filename,
+    assert ticket == dict(preview=9100,page=9200,filename=filename,
+                          **({} if attach else {'inferred':True}),
                           request_file='fox-package/metadata-request-'+filename[10:],
-                          tables=['ORDERS','LOCATIONS','WORKSET'],reason=None if attach else 'MISSING_CONTRACT',
+                          tables=['ORDERS','LOCATIONS','WORKSET'],reason=None,
                           routing=dict(maximum=20,semantics='UNRESOLVED',case='PRESERVE',
                                        key_in_group=True,other_handlers=0,key_other_handler=False))
     assert run['unsupported_units']==3 and run['generated_units']==0

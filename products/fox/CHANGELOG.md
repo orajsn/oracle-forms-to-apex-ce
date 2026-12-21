@@ -230,6 +230,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.64.0] - 2026-12-21
+
+### [feature] Generate query prototypes without a DBA handoff
+Impact: Start with one FMB and exercise supported repeated queries using
+synthetic data. The generated APEX page includes example keys.
+Change: Infer provisional ownership and types, retain ordered projections,
+generate isolated test tables and sample data, and list remapping details.
+Explicit query contracts still take precedence. No customer schema, shared
+transactions, external routines or business acceptance are inferred.
+Verification: Two distinct real FMBs passed hosted-worker extraction, SQLcl
+26.1.2 validation, isolated APEX 26.1.6 installation, signed-in execution
+and conventional SQL export. All 35 and 42 manual origin choices returned
+the expected synthetic results. One browser wait timed out on origin 34;
+the last two choices passed in a fresh session. Regression: 2,489 passed,
+3 skipped. These are prototype flows, not complete trigger equivalence.
+Delivery: Source release and private test applications only. No public site cutover.
+
 ## [0.63.1] - 2026-12-21
 
 ### [fix] Remove the privileged lock dependency from two-input query actions

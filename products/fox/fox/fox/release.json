@@ -1,9 +1,9 @@
 {
-  "version": "0.63.1",
+  "version": "0.64.0",
   "released_on": "2026-12-21",
-  "title": "Run joined queries without a privileged lock package",
+  "title": "Generate runnable prototypes without customer DDL",
   "changes": [
-    "The synthetic two-table Run query process locks one generated guard row before replacing private results. Use the matching supporting schema. A busy refresh asks the user to retry."
+    "Supported repeated queries now infer isolated test tables, provide synthetic starter data and expose a provisional mapping for later customer review. Explicit schema and shared-stage decisions remain authoritative."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

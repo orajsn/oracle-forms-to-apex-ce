@@ -17,7 +17,8 @@ def example(extra=True, rename=False):
     files, _ = render(docs)
     ticket = json.loads(files[MEMBER])['groups'][0]
     need = ticket['requirements']
-    assert ticket['status']=='preview_only' and ticket['reason']=='MISSING_CONTRACT'
+    assert ticket['status']=='session_action_generated'
+    assert ticket['prototype']['mode']=='inferred' and not ticket['prototype']['integrated']
     a,b,c = need['tables']
     key = 'BILL_ID' if rename else 'IDENTIFIER'
     target = 'BILL_REF' if rename else 'CODE'
