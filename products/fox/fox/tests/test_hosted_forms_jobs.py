@@ -70,6 +70,36 @@ def test_idempotent_submission_retains_original_and_binding(queue):
     assert manifest_path.read_bytes() == before
 
 
+def test_trusted_submission_order_precedes_cap_and_sees_only_matching_jobs(queue):
+    for jid in ('a-random', 'm-random', 'z-random'):
+        submit(queue, request_id=jid)
+    submit(queue, request_id='other-project', project_id='other')
+    submit(queue, request_id='other-owner', owner_id='other')
+    def ordered(ids):
+        assert ids == ('a-random', 'm-random', 'z-random')
+        return ['z-random', 'a-random', 'm-random']
+    visible = queue.list_jobs(project_id=BINDING['project_id'], owner_id=BINDING['owner_id'],
+                              limit=1, submitted_order=ordered)
+    assert [job['job_id'] for job in visible] == ['z-random']
+    assert queue.list_pending() == ['a-random', 'm-random', 'other-owner', 'other-project', 'z-random']
+
+
+@pytest.mark.parametrize('ids', [['other'], [], ['request-1', 'request-1'], ['request-1', None]])
+def test_submission_order_cannot_change_authorized_candidates(queue, ids):
+    submit(queue)
+    with pytest.raises(jobs.HostedFormsJobError):
+        queue.list_jobs(project_id=BINDING['project_id'], owner_id=BINDING['owner_id'],
+                        submitted_order=lambda _: ids)
+
+
+def test_ordering_does_not_hide_corrupt_inputs_beyond_limit(queue):
+    submit(queue, request_id='a-valid')
+    submit(queue, request_id='z-invalid')
+    (queue.root / 'z-invalid/ready.json').write_bytes(b'CHANGED')
+    with pytest.raises(jobs.HostedFormsJobError):
+        queue.list_jobs(project_id=BINDING['project_id'], owner_id=BINDING['owner_id'], limit=1)
+
+
 @pytest.mark.parametrize('changes', [dict(raw=b'CHANGED'), dict(name='other.fmb'),
     dict(project_id='other'), dict(owner_id='other'), dict(source_set_sha256='b' * 64),
     dict(selected_source_set_id='selected-1')])

@@ -319,20 +319,32 @@ class HostedFormsJobs:
             _fail()
         return sorted(result)
 
-    def list_jobs(self, *, project_id: str, owner_id: str, limit: int = 50) -> list[dict]:
-        """Bounded safe project projection for refresh/recovery, not a file listing."""
+    def list_jobs(self, *, project_id: str, owner_id: str, limit: int = 50,
+                  submitted_order=None) -> list[dict]:
+        """Safe project projection; trusted event ordering happens before the cap.
+
+        The optional host callback sees only validated matching IDs (at most
+        1000) and must return a permutation. It cannot add unauthorized jobs.
+        Without event evidence, retain the historical deterministic ID order.
+        """
         _id(project_id)
         _owner(owner_id)
         if type(limit) is not int or not 1 <= limit <= 100:
             _fail()
-        result = []
+        matching = []
         for job_id in self._entries():
             _, manifest, _ = self._input(job_id)
             if manifest['project_id'] == project_id and manifest['owner_id'] == owner_id:
-                result.append(self.status(job_id, project_id=project_id, owner_id=owner_id))
-                if len(result) >= limit:
-                    break
-        return result
+                matching.append(job_id)
+        if submitted_order is not None:
+            ordered = submitted_order(tuple(matching))
+            if (type(ordered) is not list or len(ordered) != len(matching)
+                    or any(type(jid) is not str for jid in ordered)
+                    or set(ordered) != set(matching)):
+                _fail()
+            matching = ordered
+        return [self.status(jid, project_id=project_id, owner_id=owner_id)
+                for jid in matching[:limit]]
 
     def list_pending(self, *, limit: int = 5) -> list[str]:
         """Trusted host discovery only; never returns claimed/uncertain jobs."""

@@ -26,12 +26,17 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
  const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text,css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;
  const browser=await chromium.launch({channel:'msedge',headless:true});
  const receipts=[];
- async function scenario(name,run){
+ async function scenario(name,run,options={}){
   const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
   const page=await context.newPage(),errors=[],calls=[];
   let state='QUEUED',id='',getFailure=false,uncertain=false,stale=false,malformed=false,adoptionReject=false,uploadGate=null,releaseUpload=()=>{};
   const reviews=Object.fromEntries(['overridden','all','effective'].map(v=>[v,{finding_count:0,findings:[],findings_truncated:false}]));
   const makeJob=()=>({job_id:id,name:'synthetic.fmb',status:state,preparation_mode:'development_preserve',credential_review:reviews,source_set_sha256:stale?'c'.repeat(64):hash,selected_source_set_id:null,model_submission_allowed:false,business_accepted:false});
+  const fixtureJob=overrides=>({...makeJob(),job_id:'native-retained',status:'PREPARED_DEVELOPMENT_REVIEW_REQUIRED',...overrides});
+  if(options.pendingId)await context.addInitScript(pending=>{
+   sessionStorage.setItem('fox-native-preparation-pending:synthetic-p',pending);
+   sessionStorage.setItem('fox-native-preparation-pending:another-project','native-other-project');
+  },options.pendingId);
   page.on('pageerror',e=>errors.push(e.message));
   await page.clock.install();
   await page.route('**/*',async route=>{
@@ -55,6 +60,8 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
     return uncertain?route.abort('connectionfailed'):json(makeJob(),202);
    }
    if(getFailure)return json({detail:'Synthetic status service unavailable.'},503);
+   if(options.jobs&&url.pathname.endsWith('/native-preparations'))return json({enabled:true,formats:['.fmb'],max_file_bytes:20971520,preparation_modes:['development_preserve','legacy_masked'],jobs:options.jobs.map(fixtureJob),model_processing_started:false});
+   if(options.pendingId&&url.pathname.endsWith(`/${options.pendingId}`))return options.exactUnavailable?json({detail:'Synthetic retained request unavailable.'},503):json(fixtureJob({job_id:options.exactId??options.pendingId}));
    if(malformed)return json({enabled:true,jobs:[{...makeJob(),business_accepted:true}],model_processing_started:false,formats:['.fmb'],max_file_bytes:20971520});
    return json(url.pathname.endsWith('/native-preparations')?{enabled:true,formats:['.fmb'],max_file_bytes:20971520,preparation_modes:['development_preserve','legacy_masked'],jobs:id?[makeJob()]:[],model_processing_started:false}:makeJob());
   });
@@ -72,6 +79,54 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
   finally{releaseUpload();await context.close();await writeFile(path.join(out,'receipts.json'),JSON.stringify(receipts,null,2));}
  }
  try{
+  await scenario('resume-exact-pending-omitted-from-list',async h=>{
+   const {page}=h;
+   await page.waitForFunction(()=>sessionStorage.getItem('fox-native-preparation-pending:synthetic-p')===null);
+   assert.ok(h.calls.some(c=>c.method==='GET'&&c.path.endsWith('/native-retained')),'mount checks retained exact ID even when list omits it');
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fox-native-preparation-pending:another-project')),'native-other-project','recovery preserves another project safety record');
+   await page.getByRole('button',{name:'Next',exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Next',exact:true}).isEnabled(),true);
+   assert.equal(h.postCount(),0,'reopening neither uploads nor adopts');
+   assert.equal(await page.getByRole('region',{name:'Convert the project',exact:true}).count(),0,'reopening never advances automatically');
+  },{pendingId:'native-retained',jobs:[]});
+  for(const failure of ['mismatch','unavailable'])await scenario(`resume-pending-${failure}`,async h=>{
+   const {page}=h;
+   await page.getByRole('alert').waitFor();
+   assert.ok(h.calls.some(c=>c.method==='GET'&&c.path.endsWith('/native-retained')),'mount attempted exact retained status');
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('fox-native-preparation-pending:synthetic-p')),'native-retained','unconfirmed exact status cannot clear pending identity');
+   assert.equal(await page.getByLabel('Forms FMB file').isDisabled(),true);
+   assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
+   const next=page.getByRole('button',{name:'Next',exact:true});
+   for(let i=0;i<await next.count();i++)assert.equal(await next.nth(i).isDisabled(),true,'list-ready result cannot bypass uncertain recovery');
+   const check=page.getByRole('button',{name:'Check preparation status',exact:true});
+   assert.equal(await check.isEnabled(),true,'explicit read-only status check remains available');
+   const before=h.calls.filter(c=>c.method==='GET'&&c.path.endsWith('/native-retained')).length;
+   const lookup=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname.endsWith('/native-retained'));
+   await check.click();await lookup;await page.getByRole('alert').waitFor();
+   assert.ok(h.calls.filter(c=>c.method==='GET'&&c.path.endsWith('/native-retained')).length>before,'explicit check retries only status');
+   await dropFiles(page,[{name:'must-not-replace.fmb'}]);
+   assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
+   assert.equal(h.postCount(),0,'unconfirmed status never replays any mutation');
+  },{pendingId:'native-retained',jobs:[{job_id:'native-list-ready'}],exactId:failure==='mismatch'?'native-wrong-id':undefined,exactUnavailable:failure==='unavailable'});
+  await scenario('resume-current-before-history',async h=>{
+   const {page}=h;
+   const next=page.getByRole('button',{name:'Next',exact:true});
+   await next.waitFor();assert.equal(await next.count(),1,'only leading current ready job offers Next');
+   assert.equal(await next.isEnabled(),true);
+   assert.match(await next.locator('..').innerText(),/current-ready\.fmb/,'current result is primary despite earlier list entries');
+   const history=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^Earlier preparations \(4\)$/})});
+   assert.equal(await history.count(),1);
+   assert.equal(await history.evaluate(el=>el.open),false,'history starts collapsed');
+   assert.equal(h.postCount(),0);
+   await page.screenshot({path:path.join(out,'resume-desktop.png'),fullPage:true});
+   await page.setViewportSize({width:390,height:844});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,'resume fits a narrow screen');
+   await page.screenshot({path:path.join(out,'resume-mobile.png'),fullPage:true});
+   await history.locator('summary').first().click();
+   for(const name of ['stale.fmb','other-version.fmb','already-adopted.fmb','older-current.fmb'])await history.getByText(name,{exact:true}).waitFor();
+   assert.equal(await next.count(),1,'opening history never adds another primary Next');
+   assert.equal(h.postCount(),0,'history is read-only');
+  },{jobs:[{job_id:'native-stale',name:'stale.fmb',source_set_sha256:'c'.repeat(64)},{job_id:'native-other-version',name:'other-version.fmb',selected_source_set_id:'ss-'+'9'.repeat(32)},{job_id:'native-adopted',name:'already-adopted.fmb',already_adopted:true},{job_id:'native-current',name:'current-ready.fmb'},{job_id:'native-older-current',name:'older-current.fmb'}]});
   await scenario('happy-poll-next-convert',async h=>{
    const {page}=h;
    assert.equal(await page.getByRole('combobox').count(),0,'no preparation mode dropdown');
@@ -183,6 +238,8 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
    const before=h.getCount();
    for(let i=0;i<14;i++){await h.page.clock.runFor(5100);await h.page.getByRole('button',{name:'Check preparation status',exact:true}).isEnabled();await new Promise(resolve=>setTimeout(resolve,25));}
    const after=h.getCount();assert.ok(after>before,'automatic checks occurred');assert.ok(after-before<=12,'at most twelve automatic GET checks');
+   assert.equal(h.calls.filter(c=>c.method==='GET'&&c.path.endsWith('/native-preparations')).length,1,'polling never reloads project history');
+   assert.ok(h.calls.filter(c=>c.method==='GET').slice(1).every(c=>/\/native-preparations\/native-[\da-f-]+$/.test(c.path)),'automatic checks use the single request endpoint');
    await h.page.clock.runFor(30000);assert.equal(h.getCount(),after,'poll budget stops further checks');assert.equal(h.postCount(),1);
   });
   await scenario('unknown-upload',async h=>{

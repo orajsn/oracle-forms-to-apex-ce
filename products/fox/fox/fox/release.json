@@ -1,9 +1,9 @@
 {
-  "version": "0.69.0",
+  "version": "0.70.0",
   "released_on": "2026-12-21",
-  "title": "Review your forms and add related files before generation",
+  "title": "Resume a saved FMB preparation",
   "changes": [
-    "Review each form, its fields and related sources. Add supporting files, then check the updated version before generating a prototype."
+    "Return to the current preparation after a refresh. FOX checks a pending request without resending the file and keeps earlier attempts separate."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

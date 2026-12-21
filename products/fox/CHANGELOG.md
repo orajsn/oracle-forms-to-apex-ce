@@ -239,6 +239,24 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.70.0] - 2026-12-21
+
+### [improvement] Resume a preparation without submitting the file again
+
+Impact: Reopen the current FMB preparation or navigate to saved output for
+the selected source version. Earlier preparations stay separate.
+Change: Order authenticated submissions before applying the 50-job history
+limit. Check a retained request by ID after reload, poll only the current
+job and keep actions locked when an interrupted upload cannot be confirmed.
+Previously added jobs do not offer another Next action.
+Delivery: Source only. No public upgrade or changes to existing projects.
+Verification: Isolated queue, authenticated API and Chromium tests cover
+history beyond 50 jobs, owner isolation, missing or mismatched responses,
+lost acknowledgements and navigation without a second generation.
+Remaining: No new Oracle extraction or public session is claimed. The pending
+request marker belongs to the browser tab. A claimed job without an outcome
+needs investigation; FOX never assumes it failed and resubmits it.
+
 ## [0.69.0] - 2026-12-21
 
 ### [feature] Review forms and add related files before generating APEX

@@ -10,7 +10,7 @@ import PartialDraftPanel,{DraftScopeSummary} from './PartialDraftPanel';
 import PrototypeConversion from './PrototypeConversion';
 import HostedFormsPreparation from './HostedFormsPreparation';
 import XmlMappingConversion from './XmlMappingConversion';
-import {hasMappingFence} from './xmlMappingPresentation';
+import {hasMappingFence,parseRun} from './xmlMappingPresentation';
 
 export type WorkbenchProject={id:string;name:string;customer:string;description?:string;file_count?:number;run_count?:number};
 export type SavedSourceVersion={id:string;label:string;source_hash:string;file_count:number};
@@ -214,6 +214,15 @@ export default function ProjectWorkbench(props:ProjectWorkbenchProps){
  const projectRuns=legacyRuns.filter(run=>runBelongsToProject(run,project.id));
  const runIntegrityIssue=!Array.isArray(runs)||projectRuns.length!==legacyRuns.length;
  const activeRun=projectRuns.find(run=>run.source_hash===source.source_hash)??null;
+ // The authenticated project read returns runs newest first. This hint only
+ // navigates. Output must fetch and validate the saved package independently.
+ const latestMapping=props.exportOnly&&Array.isArray(runs)&&source.selected_source_set_id
+  ?runs.find(r=>r&&'conversion_profile' in r&&r.conversion_profile==='xml-mapping-v1'
+    &&r.source_hash===source.source_hash&&'selected_source_set_id' in r&&r.selected_source_set_id===source.selected_source_set_id)
+  :null;
+ const savedMapping=latestMapping&&parseRun(latestMapping,source);
+ const hasOutput=savedMapping?.state==='GENERATED';
+ const resumeLabel=hasOutput?'View saved output':latestMapping?'Check conversion status':'Review selected form';
  const uploadCapability=props.draftScope?{enabled:false,reason:'This draft source version is frozen with its omission report. Return to the original sources to add or correct files.'}:available(capabilities.upload,Boolean(props.onUpload),'Upload is not connected in this deployment.');
  const generate=processAvailability(plan,capabilities.generate,Boolean(props.onGenerate),confirmations,processingNotice,busy,unknownOutcome);
  const canGenerate=generate.enabled&&bindingValid&&!activeRun&&!runIntegrityIssue;
@@ -274,7 +283,13 @@ export default function ProjectWorkbench(props:ProjectWorkbenchProps){
   {props.onBack&&<button type="button" className="fw-back" onClick={props.onBack} disabled={busy}><ArrowLeft size={15}/> All projects</button>}
   <div className="fw-heading"><div><p className="fw-eyebrow">{project.customer||'APPLICATION PROJECT'}</p><h1>{project.name}</h1><p>{project.description||'Prepare the forms for one native APEX application.'}</p></div><div className="fw-project-outcome"><Layers size={21}/><span>One project<br/><strong>One APEX application</strong></span></div></div>
   {!props.exportOnly&&<div className="fw-summary" aria-label="Project readiness"><div><strong>{plan?.assessment_complete?summary?.form_count:'—'}</strong><span>{plan?.assessment_complete?'Forms assessed':'Assessment not completed'}</span></div><div><strong>{plan?.assessment_complete?summary?.ready_forms:'—'}</strong><span>Ready to generate</span></div><div><strong>{summary?.blocking_findings??'—'}</strong><span>Findings to resolve</span></div><div><strong>{summary?.needs_human_forms??'—'}</strong><span>Forms needing a decision</span></div></div>}
-  {bindingValid&&!unknownOutcome&&!runIntegrityIssue&&props.exportOnly&&source.selected_source_set_id&&<div className="fw-next-action"><div><strong>Saved source version selected</strong><p>Review the mapping status and saved APEX output for this source version.</p></div><button type="button" className="fw-secondary" onClick={()=>setStep('convert')}>Open mapping status <ArrowRight size={16}/></button></div>}
+  {bindingValid&&!unknownOutcome&&!runIntegrityIssue&&props.exportOnly&&!props.draftScope&&source.selected_source_set_id&&step!=='convert'&&step!=='output'&&
+   <div className="fw-next-action">
+    <div><strong>Saved source version selected</strong>
+     <p>{hasOutput?'A package was generated for this version. Open Output to check the available downloads.':
+         latestMapping?'Check the saved conversion before starting another one.':'Your files are saved. Review them without uploading again.'}</p></div>
+    <button type="button" disabled={busy} className="fw-secondary" onClick={()=>setStep(hasOutput?'output':'convert')}>{resumeLabel} <ArrowRight size={16}/></button>
+   </div>}
   {!(props.exportOnly&&step==='upload'&&!nextRun&&!summary?.form_count&&!plan?.can_generate)&&bindingValid&&!unknownOutcome&&!runIntegrityIssue&&!(props.exportOnly&&source.selected_source_set_id)&&<div className="fw-next-action" aria-label="Next project action"><div><strong>{nextRun?.title??(plan?.can_generate?'Ready for APEX generation':summary?.form_count?'Choose how to move forward':'Start with one Forms FMB')}</strong><p>{nextRun?.description??(plan?.can_generate?'Review your scope, confirm processing and generate the application.':summary?.form_count?'Resolve the findings for full conversion, or preview an explicitly partial demo.':'Prepare one FMB, then review it before conversion. You can add supporting files later.')}</p></div><button type="button" className="fw-secondary" onClick={()=>setStep(nextRun?.step??(plan?.can_generate?'convert':summary?.form_count?'resolve':'upload'))}>{nextRun?.label??(plan?.can_generate?'Generate APEX':summary?.form_count?'Review next actions':'Prepare an FMB')} <ArrowRight size={16}/></button>{!props.exportOnly&&Boolean(summary?.form_count)&&!plan?.can_generate&&!activeRun&&<button type="button" className="fw-text-button" onClick={()=>{setGenerationMode('partial');setStep('convert');}}>Explore partial draft</button>}</div>}
   <DraftScopeSummary value={props.draftScope} projectId={project.id} sourceHash={source.source_hash} onOriginal={props.onSelectVersion&&!busy&&!unknownOutcome?id=>void execute(()=>props.onSelectVersion!(id,sourceContext())):undefined}/>
   <nav className="fw-steps" aria-label="Conversion steps">{workbenchSteps.map((item,index)=><button type="button" key={item.id} aria-current={step===item.id?'step':undefined} className={step===item.id?'is-current':''} onClick={()=>setStep(item.id)}><span className="fw-step-number">{index+1}</span><span>{item.label}</span></button>)}</nav>
@@ -338,7 +353,7 @@ export default function ProjectWorkbench(props:ProjectWorkbenchProps){
    </div>}</AlternativeConversion>{activeRun&&<RunProgress exportOnly={props.exportOnly} run={activeRun} binding={source} plan={plan} busy={busy||mappingFence} onRecovery={props.onRecovery} execute={execute}/>}
   </section>}
 
-  {step==='output'&&<section aria-label="APEX project output">{!props.draftScope&&<XmlMappingConversion key={bindingKey} projectId={project.id} source={source} busy={busy||!bindingValid||runIntegrityIssue||legacyUnknown} outputOnly onFenceChange={setMappingFenceSignal}/>}{projectRuns.length===0?<div className="fw-surface fw-empty"><Layers size={30}/><h2>{runIntegrityIssue?'Output status is unavailable':'Other APEX project output will appear here'}</h2><p>{runIntegrityIssue?'Refresh the project before relying on its run history.':'First upload and assess the sources, resolve the required findings, then generate the project application.'}</p><button type="button" className="fw-secondary" onClick={()=>setStep(plan?.can_generate?'convert':'review')}>Back to the project steps <ArrowRight size={16}/></button></div>:projectRuns.map(run=><OutputRun exportOnly={props.exportOnly} key={run.id} run={run} binding={source} plan={plan} busy={busy||mappingFence} reviewControls={{disabled:busy||unknownOutcome||!bindingValid,perform:action=>execute(action)}} onPreview={props.onPreview} onDownload={props.onDownload} onDraftDownload={props.onDraftDownload} onEvidence={props.onEvidence} onRecovery={props.onRecovery} execute={execute} renderHumanReview={bindingValid?props.renderHumanReview:undefined}/>)}</section>}
+  {step==='output'&&<section aria-label="APEX project output">{!props.draftScope&&<XmlMappingConversion key={bindingKey} projectId={project.id} source={source} busy={busy||!bindingValid||runIntegrityIssue||legacyUnknown} outputOnly onFenceChange={setMappingFenceSignal}/>}{projectRuns.length===0?(props.exportOnly&&!runIntegrityIssue&&!props.draftScope?null:<div className="fw-surface fw-empty"><Layers size={30}/><h2>{runIntegrityIssue?'Output status is unavailable':'Other APEX project output will appear here'}</h2><p>{runIntegrityIssue?'Refresh the project before relying on its run history.':'First upload and assess the sources, resolve the required findings, then generate the project application.'}</p><button type="button" className="fw-secondary" onClick={()=>setStep(plan?.can_generate?'convert':'review')}>Back to the project steps <ArrowRight size={16}/></button></div>):projectRuns.map(run=><OutputRun exportOnly={props.exportOnly} key={run.id} run={run} binding={source} plan={plan} busy={busy||mappingFence} reviewControls={{disabled:busy||unknownOutcome||!bindingValid,perform:action=>execute(action)}} onPreview={props.onPreview} onDownload={props.onDownload} onDraftDownload={props.onDraftDownload} onEvidence={props.onEvidence} onRecovery={props.onRecovery} execute={execute} renderHumanReview={bindingValid?props.renderHumanReview:undefined}/>)}</section>}
  </section>;
 }
 

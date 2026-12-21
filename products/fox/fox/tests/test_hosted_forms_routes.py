@@ -46,6 +46,8 @@ def test_raw_preparation_is_separate_then_adopts_once(client):
     assert result.status_code == 200, result.text
     assert result.json()['adopted'] and not result.json()['processing_approved']
     assert c.post(path + '/adopt').json()['already_adopted'] is True
+    assert c.get(path).json()['already_adopted'] is True
+    assert c.get(f'/api/projects/{pid}/native-preparations').json()['jobs'][0]['already_adopted'] is True
     assert c.get(f'/api/projects/{pid}/prototype-assessment').status_code == 200
     detail = c.get(f'/api/projects/{pid}')
     assert detail.status_code == 200, detail.text
@@ -136,6 +138,8 @@ def test_ambiguous_postwrite_submission_does_not_claim_rejection(client, monkeyp
     assert submit(c, pid).status_code == 503
     result = c.get(f'/api/projects/{pid}/native-preparations/native-test-1')
     assert result.status_code == 200 and result.json()['status'] == 'QUEUED'
+    assert result.json()['already_adopted'] is False
+    assert [j['job_id'] for j in c.get(f'/api/projects/{pid}/native-preparations').json()['jobs']] == ['native-test-1']
 
 
 def test_adopted_job_does_not_falsely_add_to_reselected_old_version(client):
@@ -153,3 +157,79 @@ def test_adopted_job_does_not_falsely_add_to_reselected_old_version(client):
     assert historical.status_code == 409
     assert 'different saved source version' in historical.json()['detail']
     assert selected(c, pid)['id'] == before
+    # Previously adopted is history, not proof of the current selection.
+    assert c.get(path.removesuffix('/adopt')).json()['already_adopted'] is True
+
+
+def test_list_orders_trusted_submission_events_before_cap(client):
+    c, root, pid = client
+    q = HostedFormsJobs(root.parent / 'native-queue', max_pending=100)
+    other = new_project(c)
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        owner = db.execute('SELECT owner FROM projects WHERE id=?', (pid,)).fetchone()[0]
+        # Create 52 valid random-shaped IDs. No lexical or filesystem clock
+        # relationship with the authoritative submission order.
+        ids = [f'random-{(n * 17) % 53:02}' for n in range(52)]
+        ids[-1] = 'zz-newest-beyond-old-cap'
+        for n, jid in enumerate(ids):
+            q.submit(request_id=jid, project_id=pid, owner_id=owner,
+                     source_set_sha256='a' * 64, name='synthetic.fmb', raw=b'SYNTHETIC')
+            db.execute('INSERT INTO events(owner,action,object_id,created) VALUES(?,?,?,?)',
+                       (owner, 'native_preparation_submitted', jid, 1000 + n))
+        # A duplicate event must not make the oldest request appear newest.
+        db.execute('INSERT INTO events(owner,action,object_id,created) VALUES(?,?,?,?)',
+                   (owner, 'native_preparation_submitted', ids[0], 9999))
+        # Another owner's events neither reorder nor mark adoption.
+        for action in ('native_preparation_submitted', 'native_preparation_adopted'):
+            db.execute('INSERT INTO events(owner,action,object_id,created) VALUES(?,?,?,?)',
+                       ('another-owner', action, ids[-1], 99999))
+        before = db.execute('SELECT COUNT(*) FROM events').fetchone()[0]
+    # A submitted job for another project cannot enter this listing.
+    q.submit(request_id='other-project-job', project_id=other, owner_id=owner,
+             source_set_sha256='a' * 64, name='synthetic.fmb', raw=b'SYNTHETIC')
+    path = f'/api/projects/{pid}/native-preparations'
+    for _ in range(2):
+        response = c.get(path)
+        assert response.status_code == 200, response.text
+        jobs = response.json()['jobs']
+        assert [j['job_id'] for j in jobs] == list(reversed(ids))[:50]
+        assert all(j['already_adopted'] is False for j in jobs)
+    assert c.get(path + '/other-project-job').status_code == 404
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        assert db.execute('SELECT COUNT(*) FROM events').fetchone()[0] == before
+
+
+def test_missing_event_stays_visible_after_event_backed_jobs(client):
+    c, root, pid = client
+    assert submit(c, pid, jid='a-no-event').status_code == 202
+    assert submit(c, pid, jid='z-trusted-event').status_code == 202
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        db.execute("DELETE FROM events WHERE action='native_preparation_submitted' AND object_id='a-no-event'")
+    path = f'/api/projects/{pid}/native-preparations'
+    jobs = c.get(path).json()['jobs']
+    assert [j['job_id'] for j in jobs] == ['z-trusted-event', 'a-no-event']
+    assert c.get(path + '/a-no-event').json()['already_adopted'] is False
+
+
+def test_event_flags_are_owner_bound_even_with_matching_project(client):
+    c, root, pid = client
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        owner = db.execute('SELECT owner FROM projects WHERE id=?', (pid,)).fetchone()[0]
+        db.execute('INSERT INTO events(owner,action,object_id,created) VALUES(?,?,?,?)',
+                   (owner, 'native_preparation_adopted', 'other-owner-job', 9999))
+    # A trusted event does not authorize reading someone else's queue bytes.
+    q = HostedFormsJobs(root.parent / 'native-queue')
+    q.submit(request_id='other-owner-job', project_id=pid, owner_id='someone-else',
+             source_set_sha256='a' * 64, name='synthetic.fmb', raw=b'SYNTHETIC')
+    path = f'/api/projects/{pid}/native-preparations'
+    assert c.get(path).json()['jobs'] == []
+    assert c.get(path + '/other-owner-job').status_code == 404
+
+
+def test_list_and_status_still_reject_corrupt_input(client):
+    c, root, pid = client
+    assert submit(c, pid).status_code == 202
+    (root.parent / 'native-queue/native-test-1/ready.json').write_bytes(b'CORRUPT')
+    path = f'/api/projects/{pid}/native-preparations'
+    assert c.get(path).status_code == 503
+    assert c.get(path + '/native-test-1').status_code == 404

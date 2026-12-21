@@ -39,13 +39,47 @@ def attach_hosted_forms_routes(app, *, db, project, current_sources, queue=None)
         return (source_history.selected_source_set_id(c, pid),
                 inventory(current_sources(pid, c))['source_hash'])
 
+    def job_events(owner, job_ids):
+        """Read trusted events only for authorized queue candidates, in batches.
+
+        Events have no project column: queue validation supplies that boundary.
+        Aggregate in SQLite so duplicate/history volume is not loaded in memory.
+        The first submission is authoritative; retries cannot promote an old ID.
+        """
+        submitted, adopted = {}, set()
+        with db() as c:
+            for start in range(0, len(job_ids), 200):
+                batch = job_ids[start:start + 200]
+                marks = ','.join('?' for _ in batch)
+                rows = c.execute(
+                    'SELECT object_id, action, MIN(created) AS created, MIN(id) AS event_id '
+                    'FROM events WHERE owner=? AND action IN (?,?) '
+                    f'AND object_id IN ({marks}) GROUP BY object_id, action',
+                    (owner, 'native_preparation_submitted', 'native_preparation_adopted', *batch))
+                for row in rows:
+                    if row['action'] == 'native_preparation_submitted':
+                        submitted[row['object_id']] = (row['created'], row['event_id'])
+                    else:
+                        adopted.add(row['object_id'])
+        return submitted, adopted
+
     @app.get('/api/projects/{pid}/native-preparations')
     def preparations(pid: str, request: Request):
         p = project(request, pid)
         if queue is None:
             return {'enabled': False, 'formats': [], 'jobs': [], 'model_processing_started': False}
         try:
-            jobs = queue.list_jobs(project_id=pid, owner_id=p['owner'])
+            adopted = set()
+            def submitted_order(job_ids):
+                submitted, seen_adopted = job_events(p['owner'], job_ids)
+                adopted.update(seen_adopted)
+                # Event-backed jobs first; old jobs without events stay visible
+                # when space remains. Random request IDs are not timestamps.
+                return sorted(job_ids, key=lambda jid: (
+                    jid in submitted, submitted.get(jid, (0, 0))), reverse=True)
+            jobs = queue.list_jobs(project_id=pid, owner_id=p['owner'],
+                                   submitted_order=submitted_order)
+            jobs = [dict(job, already_adopted=job['job_id'] in adopted) for job in jobs]
         except (ValueError, OSError):
             raise HTTPException(503, 'Saved preparation jobs need operator attention. Nothing was restarted.') from None
         return {'enabled': True, 'formats': ['.fmb'], 'jobs': jobs,
@@ -98,7 +132,9 @@ def attach_hosted_forms_routes(app, *, db, project, current_sources, queue=None)
     def status(pid: str, jid: str, request: Request):
         p = project(request, pid)
         try:
-            return available().status(jid, project_id=pid, owner_id=p['owner'])
+            result = available().status(jid, project_id=pid, owner_id=p['owner'])
+            _, adopted = job_events(p['owner'], [jid])
+            return dict(result, already_adopted=jid in adopted)
         except (ValueError, OSError):
             raise HTTPException(404, 'Preparation job is unavailable for this project. Nothing was restarted.') from None
 

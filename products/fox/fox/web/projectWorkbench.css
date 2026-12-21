@@ -200,6 +200,15 @@
 .fox-workbench .fw-card-meta{display:flex;justify-content:space-between;gap:13px;border-top:1px solid #e5eadf;padding-top:14px;font-size:12px;font-weight:400;color:var(--fw-muted)}
 .fox-workbench .fw-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .fox-workbench .fw-hosted-upload>button{margin:4px 8px 8px 0}
+.fox-workbench .fw-prep-current,.fox-workbench .fw-prep-prior{
+ padding:16px;min-width:0;overflow-wrap:anywhere;margin:12px 0;border:1px solid var(--fw-border);border-radius:10px
+}
+.fox-workbench .fw-prep-current{background:#f3f8f3;border-left:4px solid #3d6352}
+.fox-workbench .fw-prep-current p,.fox-workbench .fw-prep-prior p{margin:8px 0}
+.fox-workbench .fw-prep-history{margin:12px 0}
+.fox-workbench .fw-prep-history>summary{cursor:pointer;font-weight:600;padding:10px 0}
+.fox-workbench .fw-prep-current details,.fox-workbench .fw-prep-prior details{margin:10px 0 0}
+.fox-workbench .fw-prep-current button,.fox-workbench .fw-prep-prior button{margin-top:6px}
 .fox-workbench .fw-hosted-upload>h3{font-size:20px;margin:0 0 8px}
 .fox-workbench .fw-fmb-drop{border:1px dashed #82998d;background:#f7faf7;border-radius:10px;padding:20px 16px;margin:12px 0;min-width:0;text-align:center}
 .fox-workbench .fw-fmb-picker{position:relative;display:inline-flex;align-items:center;margin:4px;vertical-align:middle}

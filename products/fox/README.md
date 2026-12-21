@@ -1,5 +1,11 @@
 # FOX: Form to APEX
 
+**Return to your work (0.70.0):** Reopen the project and choose **Upload**
+to see a saved preparation. If the status is uncertain, use **Check
+preparation status** instead of resending the FMB. Use **Next** on the
+current result. For an already generated version, choose **View saved
+output** to check its downloads without generating again.
+
 **Review your forms (0.69.0):** After preparing a form, choose **Next**.
 Expand **Related files and where used** to find the calling field, event
 or block. Choose **Add supporting files** to supply readable definitions,
