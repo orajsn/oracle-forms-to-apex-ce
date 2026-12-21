@@ -91,6 +91,7 @@ def test_exact_callers_safe_refresh_and_interleaved_keys(reset,schema,extra,rena
               ('A',None,'a'),('B','Other','a'),("X'Y",'Quote','a')]
         a.executemany(f'insert into {table} values(?,?,?)',rows);a.commit()
         for c in [a,b]:
+            c.create_function('LENGTHB',1,lambda s:len(s.encode()) if s is not None else None)
             c.execute('pragma query_only=ON')
         def read(c,key):
             return c.execute(q,{'P9100_KEY':key}).fetchall()

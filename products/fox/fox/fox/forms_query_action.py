@@ -4,6 +4,7 @@ import re
 from forms2apex.native_buffer import _expand_groups
 from .forms_manifest_filter import _canonical, _sha
 from .forms_query_contract import ContractError, require, requirement, resolve
+from .forms_query_origin import key_expression, key_checks, selector
 
 MEMBER = 'fox-package/query-actions.json'
 
@@ -28,9 +29,9 @@ def _inputs(proof, suffix):
     return sources, refs, ('\n'.join(ddl)+'\n').encode()
 
 
-def _select(q, sources, refs, item):
+def _select(q, sources, refs, item, policy):
     key, optional = refs[q['key']], refs[q['optional_join']['right']]
-    terms = [key + ' = :' + item]
+    terms = [key + ' = ' + key_expression(policy,item)]
     for f in q['filters']:
         col = refs[f['source']]
         if f['op']=='not_null':
@@ -55,7 +56,9 @@ def _report_sql(fields, slots, collection):
     return ('SELECT ' + ', '.join(values) + "\nFROM apex_collections c, JSON_TABLE(c.clob001, '$' COLUMNS ("
             + ', '.join(columns) + ")) j\nWHERE c.collection_name = '" + collection + "'")
 
-def _process(select, report, collection, item, key_type):
+def _process(select, report, collection, item, key_type, policy, origin_guard):
+    form_guard = ' AND '.join(key_checks(policy,item))
+    value = key_expression(policy,item)
     maximum, semantics = re.fullmatch(r'VARCHAR2\(([0-9]+) (CHAR|BYTE)\)',key_type).groups()
     length = 'lengthb' if semantics=='BYTE' else 'length'
     return f"""declare
@@ -69,12 +72,15 @@ begin
      or :APP_SESSION is null or :APP_ID is null then
     raise_application_error(-20061,'Sign in before refreshing.');
   end if;
-  if :{item} is null or {length}(:{item}) > {maximum} or lengthb(:{item}) > 4000 then
+  if :{item} is null or not ({form_guard}) or {length}({value}) > {maximum} or lengthb({value}) > 4000 then
     raise_application_error(-20061,'Enter a valid query key. Prior results retained.');
   end if;
   select count(*) into l_nls from nls_session_parameters
     where (parameter='NLS_COMP' and value='BINARY') or (parameter='NLS_SORT' and value='BINARY');
   if l_nls<>2 then raise_application_error(-20061,'Binary comparison settings required.'); end if;
+  if {origin_guard} then
+    raise_application_error(-20061,'Choose a field listed for this query. Prior results retained.');
+  end if;
   l_status := dbms_lock.request(id=>dbms_utility.get_hash_value(
     'FOX_JOIN:'||:APP_ID||':'||:APP_SESSION||':'||l_name,0,1073741823),
     lockmode=>6,timeout=>0,release_on_commit=>true);
@@ -127,10 +133,10 @@ def _controls(code):
 ''')
 
 
-def build(group, supporting, occupied, files, render, append, mapping, target):
+def build(group, supporting, occupied, files, render, append, mapping, target, routing):
     op, q = group['operation_id'], group['pattern']
     fields = group['visible_columns']
-    ticket = dict(operation_id=op,callers=group['callers'],requirements=requirement(op,q),
+    ticket = dict(routing=routing,operation_id=op,callers=group['callers'],requirements=requirement(op,q),
                   whole_trigger_converted=False,original_reads=False,original_writes=False,
                   original_commits=False,automatic_keyboard_dispatch=False)
     try:
@@ -141,13 +147,16 @@ def build(group, supporting, occupied, files, render, append, mapping, target):
         collection = 'FOX_JOIN_' + suffix
         inputs, refs, ddl = _inputs(proof,suffix)
         item = f'P{page}_KEY'
-        select = _select(q,inputs,refs,item)
+        policy = routing['key_policy']
+        require(key_checks(policy,item)!=['1=0'],'KEY_POLICY')
+        origin_guard, control = selector(routing,page,suffix)
+        select = _select(q,inputs,refs,item,policy)
         slots = {p['destination']:f'V{i}' for i,p in enumerate(q['projection'],1)}
         report = _report_sql(fields, slots, collection)
-        code = _process(select,report,collection,item,proof['key_type'])
+        code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard)
         require(len(code.encode())<30000 and len(report.encode())<30000,'PROCESS_CAPACITY')
         output, button, _ = render(page,q,None,mapping,fields,target,len(group['callers']),
-                                    action=(report,_controls(code)))
+                                    action=(report,control+_controls(code)),policy=policy)
         entry = group['entry']
         amended = append(files[entry].decode(),button)
     except ContractError as error:

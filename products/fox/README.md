@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Query origin and key rules (0.62.0):** Run query offers the exact fields
+that share the routine. A separate handler on the key field stays separate.
+The preview and private action both check Forms input limits. See
+[how to verify the routing](docs/query-actions.md#field-routing).
+
 **Two-input query actions (0.61.0):** Attach reviewed column definitions
 to generate a Run query button for matching repeated actions. It joins two
 synthetic inputs and replaces private results. Without definitions FOX keeps

@@ -103,7 +103,9 @@ def test_bound_query_request_and_action_history(client, attach):
     c, _, pid, _, run = finish(client, [(filename,ddl)] if attach else [])
     ticket, = run['query_actions']
     assert ticket == dict(preview=9100,page=9200 if attach else None,filename=filename,
-                          tables=['ORDERS','LOCATIONS','WORKSET'],reason=None if attach else 'MISSING_CONTRACT')
+                          tables=['ORDERS','LOCATIONS','WORKSET'],reason=None if attach else 'MISSING_CONTRACT',
+                          routing=dict(maximum=20,semantics='UNRESOLVED',case='PRESERVE',
+                                       key_in_group=True,other_handlers=0,key_other_handler=False))
     assert run['unsupported_units']==3 and run['generated_units']==0
     assert not run['runtime_verified'] and not run['business_behavior_accepted']
     assert c.get(f'/api/projects/{pid}/xml-mapping').json()['runs']==[run]

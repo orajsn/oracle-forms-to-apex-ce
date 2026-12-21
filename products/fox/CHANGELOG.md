@@ -217,6 +217,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.62.0] - 2026-12-21
+
+### [feature] Bind Execute Query to exact originating fields and key rules
+Impact: A generated Run query page asks which source field the user means.
+Only the items sharing this operation appear. A different handler on the
+input key is not routed to the shared action.
+Change: Verify operation- and schema-bound origins before taking the refresh
+lock. Apply source and database key limits independently, normalize explicit
+case rules and narrow ambiguous lengths to single-byte keys. The receipt
+lists neighboring events for separate review.
+Verification: Both original form extractions matched all 77 shared origins
+and excluded four additional handlers. Four synthetic packages passed SQLcl
+and parse-only Oracle checks. Read-only tests exercised 162 origin choices,
+24 key boundaries and a case-normalized lookup with synthetic inputs.
+Remaining: Manual selection does not implement Forms keyboard dispatch,
+other event handlers or original transaction behavior. Source only.
+
 ## [0.61.0] - 2026-12-21
 
 ### [feature] Join two inputs for a private Execute Query action

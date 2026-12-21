@@ -63,6 +63,11 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
   <h3>Saved mapping runs</h3>{!loading&&runs.length===0&&<p>No mapping runs reported for this project.</p>}
   {runs.map(run=>{const url=safeDownload(run,projectId,source.source_hash,source.selected_source_set_id);return <article className="xml-mapping-run" key={run.id}><div className="fw-detail-heading"><strong>{mappingLabel(run.state)}</strong><span className="fw-badge fw-neutral">{run.current_source?'Current source':'Earlier source'}</span></div><p>{run.message}</p>
   {run.query_actions?.map(a=><section key={a.preview} className="fw-notice">
+   {a.routing&&<div>
+    <strong>Query key: {run.query_previews?.find(p=>p.page===a.preview)?.key}</strong>
+    <p>{!a.routing.maximum||a.routing.maximum>4000||a.routing.semantics==='UNSUPPORTED'||a.routing.case==='UNSUPPORTED'?'Check the field format before querying.':<>Limit: {a.routing.maximum} {a.routing.semantics==='BYTE'?'bytes':a.routing.semantics==='CHAR'?'characters':'single-byte characters until the length rule is confirmed'}. {a.routing.case!=='PRESERVE'&&<>Use ASCII input. FOX matches in {a.routing.case.toLowerCase()}case.</>}</>}</p>
+    {a.routing.other_handlers>0&&<p>{a.routing.other_handlers} other Execute Query {a.routing.other_handlers===1?'handler is':'handlers are'} separate. {a.routing.key_other_handler&&'The key field itself runs different code.'}</p>}
+   </div>}
    {a.page!==null?<><strong>Run query {a.page} generated</strong>
     <p>Open Run query on the report. It joins two test tables and replaces your private results. Shared updates and keyboard events still need review.</p></>:<>
     <strong>{a.reason==='MISSING_CONTRACT'?'To run the join, add table definitions':'Check the query definitions'}</strong>

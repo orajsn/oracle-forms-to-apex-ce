@@ -211,6 +211,17 @@ def checked_output(c, root, run, *, interface_csv=False):
                 raise ValueError('Inconsistent query action evidence.')
             details['query_actions'].append(dict(preview=g['page_id'],page=page,filename=filename,
                 reason=ticket.get('reason'),tables=ticket['requirements']['tables']))
+            if 'routing' in ticket:
+                route = ticket['routing']
+                origins = route['origins']
+                key = route['key_item_id']
+                if ([{k:o[k] for k in ('unit','item','line')} for o in origins] != g['callers']
+                        or route['key_in_group'] is not any(o['item']==key for o in origins)):
+                    raise ValueError('Saved query origin does not match its source field.')
+                details['query_actions'][-1]['routing'] = dict(
+                    **route['key_policy'], key_in_group=route['key_in_group'],
+                    other_handlers=sum(o['event']=='KEY-EXEQRY' for o in route['other_events']),
+                    key_other_handler=any(o['on_key'] and o['event']=='KEY-EXEQRY' for o in route['other_events']))
     if 'supporting_inputs' in metadata:
         evidence = json.loads(files[xml_supporting_inputs.MEMBER])
         changes = [r for r in evidence['declaration_changes'] if all(len(r[k]) <= 1000 for k in ('kind','target','routine','source'))]

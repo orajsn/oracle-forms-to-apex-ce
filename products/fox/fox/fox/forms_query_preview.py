@@ -6,6 +6,7 @@ from .forms_manifest_filter import _report, _canonical, _sha
 from .forms_query_refresh import _need, _bind, parse_refresh, MEMBER
 from .forms_behavior_plan import _source_objects
 from . import forms_query_action as actions
+from .forms_query_origin import describe, key_checks, key_expression
 
 
 def _append(value, addition):
@@ -13,10 +14,11 @@ def _append(value, addition):
     return (value[:-2] + addition + ')\n').encode()
 
 
-def _render(page, query, table, mapping, fields, target, count, *, action=None):
+def _render(page, query, table, mapping, fields, target, count, *, policy, action=None):
     item = f'P{page}_KEY'
     key = mapping[query['key']]
-    conditions = [f':{item} IS NOT NULL', f"{key['column']} = :{item}"]
+    conditions = [f':{item} IS NOT NULL', key['column']+' = '+key_expression(policy,item)]
+    conditions.extend(key_checks(policy,item))
     for f in query['filters']:
         col = mapping[f['source']]['column']
         conditions.append(col + (' IS NOT NULL' if f['op']=='not_null' else " = '" + f['value'] + "'"))
@@ -36,6 +38,15 @@ def _render(page, query, table, mapping, fields, target, count, *, action=None):
         text = (f'{count} source actions share this button. Enter a key to join synthetic inputs and replace '
                 'your private results. An empty result clears this session view. On error, the prior result remains. '
                 'No shared writes, Forms keyboard events or original commits are reproduced.')
+    if action:
+        text += ' Choose the original field before submitting. Other field handlers are not included.'
+    if key_checks(policy,item)==['1=0']:
+        text += ' Key format unresolved. This preview cannot return rows.'
+    else:
+        units = {'BYTE':'bytes','CHAR':'characters','UNRESOLVED':'single-byte characters'}[policy['semantics']]
+        text += f" Key limit: {policy['maximum']} {units}."
+        if policy['case'] in ('UPPER','LOWER'):
+            text += ' Use ASCII keys only. Matching uses ' + policy['case'].lower() + 'case.'
     scope = _expand_groups(f'''    region scope (
         name: Query preview
         type: staticContent
@@ -120,7 +131,11 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
             old = files[target['report_file']].decode()
             _need(old.startswith(f"page {target['report_page_id']} (") and
                   old.count('    region records (')==1, 'REPORT')
-            output, button, sql = _render(page,query,table,mapping,fields,target,len(callers))
+            key_id = mapping[query['key']]['source_item_id']
+            routing = describe(dict(callers=callers,source_module_id=module,source_block_id=bid),
+                               objects,props,key_id)
+            output, button, sql = _render(page,query,table,mapping,fields,target,len(callers),
+                                          policy=routing['key_policy'])
             amended = _append(old, button)
         except ValueError:
             # The ordinary per-unit gap stays authoritative for unproved variants.
@@ -136,7 +151,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
             key_item=mapping[query['key']]['source_item_name'],
             original_reads=False,original_writes=False,original_join=False,commit=False,
             whole_trigger_converted=False))
-        ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target)
+        ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing)
         tickets.append(ticket)
         for caller in callers:
             links[caller['unit']]=dict(operation_id=ident,native_page=file,page_id=page,

@@ -74,6 +74,36 @@ should review the normalized declarations before attaching them. Describe
 computed values, dependencies and cross-session use separately; reducing
 those to column lists is not a safe production migration.
 
+## Field routing
+
+The item used as a search key is not necessarily one of the fields that
+runs the shared routine. Check the saved result and `routing` in
+`fox-package/query-actions.json`:
+
+- `origins` maps source item, trigger unit and line to the reviewed group.
+  The generated **Execute Query from field** list contains only these
+  fields. Choosing an origin is a manual way to exercise that routine;
+  it does not establish actual keyboard focus or grant access.
+- The server checks the chosen value against this exact operation and
+  schema before requesting the refresh lock. A missing, unrelated or stale
+  selection is rejected. An ambiguous label or oversized list leaves the
+  group in preview. Labels are not used as identities.
+- `key_in_group` and `other_events` flag a separate handler on the key
+  field, adjacent validation and query events, detail coordination, or
+  module error and commit hooks. These are review leads, not proof of
+  execution order. No such handler is silently run by the button.
+- The source item and declared input column have independent limits. An
+  explicit upper/lower setting normalizes the lookup value; test this with
+  ASCII only. With missing or Null length semantics, only keys whose byte
+  and character counts agree are accepted. Resolve the original setting
+  before claiming multibyte parity. An unhandled case or invalid limit
+  disables execution. A preview shows no rows for a rejected key.
+- Try a valid field and key, a different field in the same group, a blank
+  origin, a different operation's token and a key over each limit. For a
+  failed submission, verify the previous private result survives and cannot
+  be mistaken for a successful refresh. Test two browser sessions and two
+  overlapping submissions in one session separately.
+
 ## Verification boundary
 
 The generated SELECT uses a left join and applies filters in WHERE. Repeated
