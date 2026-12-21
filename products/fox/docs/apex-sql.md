@@ -30,6 +30,13 @@ covered duplicates, unmatched rows, empty results, filters and case handling.
 The target had the correct supporting objects. This is not a clean-schema
 installation test or a guarantee for other APEX versions.
 
+In a second browser pass, the two reimported applications exposed the exact
+35 and 42 origin label/value pairs recorded by the converter. Every option
+was selected and submitted. Alternating A and B returned two rows and one
+row respectively. All 79 or 58 displayed values per row were checked for
+consistency against the same key in that application. This tests manual
+routing on synthetic data, not automatic keyboard dispatch or shared writes.
+
 ## Operator contract
 
 By default no builder is enabled and existing ZIP delivery is unchanged.

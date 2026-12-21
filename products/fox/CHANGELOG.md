@@ -10,6 +10,15 @@ application version or relabel existing images.
 
 ## Documentation updates - 2026-12-21
 
+### [testing] Check all 77 manual origins after application SQL reimport
+
+The two reimported prototypes passed all 35 and 42 field choices in signed-in
+browser sessions. The field labels and values matched their source-bound
+receipts, and alternating keys returned the expected distinct result sets.
+This extends [installed-file evidence](docs/apex-sql.md#installed-file-verification)
+for 0.65.1. No release, public rollout, original event parity or business
+acceptance is implied.
+
 ### [testing] Confirm the installed private refresh and lock retry
 
 Impact: The 0.63.1 two-input action has now been exercised through its
