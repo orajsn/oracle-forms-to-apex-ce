@@ -239,6 +239,21 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.73.0] - 2026-12-21
+
+### [improvement] Recognize the project and return from generated queries
+
+Impact: New query pages have readable headings, a Back to report button,
+clearer input guidance and explicit empty, single and multiple result messages.
+Change: Prefer distinct, safe Forms prompts. Keep the original field mapping
+and query keys. The paired export adapter passes a validated project title
+without changing application IDs, aliases or collision checks.
+Delivery: Source only. Both export components must be updated together.
+Verification: Offline SQLcl 26.1.2 accepted both retained Forms regenerations;
+the query and data receipts stayed unchanged. Import commands and recovery
+were tested with a simulated SQLcl runner.
+Remaining: No new target import, installed browser test or public rollout.
+
 ## [0.72.0] - 2026-12-21
 
 ### [improvement] Recover a delayed SQL request without submitting another build

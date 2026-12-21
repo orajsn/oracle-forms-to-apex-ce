@@ -25,10 +25,11 @@ def case(tmp_path_factory, monkeypatch):
     (draft / 'form.apx').write_text('page 2 ( region record ( type: form ) )', encoding='utf-8')
     binding = {'schema_version': 1, 'job_id': JOB, 'draft_sha256': tree_digest(draft), 'draft_zip_sha256': 'a' * 64}
     data = SimpleNamespace(root=root, draft=draft, binding=binding, intent=root / 'intent.json',
-        receipt=root / 'intent-receipt.json', calls=[], mismatch=False, identity='1')
+        receipt=root / 'intent-receipt.json', calls=[], scripts=[], mismatch=False, identity='1')
 
     def run(path, args, commands, cwd, **kwargs):
         script = '\n'.join(commands)
+        data.scripts.append(script)
         if 'F2A_ALIAS_COUNT=' in script:
             data.calls.append('precheck')
             first = sqlcl._candidate_application_ids(JOB)[0]
@@ -88,6 +89,81 @@ def test_import_reserves_id_and_exact_input_before_mutation(case):
     assert receipt['intent_sha256'] == result['import_intent_sha256']
     assert receipt['compiled_metadata']['files']['form.apx']
     assert result['reconciled'] is False
+
+
+@pytest.mark.parametrize('name', [None, 'Orders and Returns 2026', 'A', 'A' * 80, 'Orders.v2_QA-1'])
+def test_display_title_is_bound_without_changing_reserved_identity(case, name):
+    result = invoke(case, application_name=name)
+    resolved = name if name is not None else f'Forms2APEX {JOB}'
+    intent = sqlcl._read_immutable_record(case.intent)
+    command = next(line for script in case.scripts for line in script.splitlines()
+                   if line.startswith('apex import '))
+    assert command.endswith(f'-name "{resolved}"')
+    assert f'-workspace {WORKSPACE} -id {sqlcl._candidate_application_ids(JOB)[1]} -alias {ALIAS} ' in command
+    if name is None:
+        assert 'application_name' not in intent
+    else:
+        assert intent['application_name'] == resolved
+    assert result['application_id'] == sqlcl._candidate_application_ids(JOB)[1]
+    assert result['application_alias'] == intent['application_alias'] == ALIAS
+    assert case.calls == ['precheck', 'import', 'capture', 'validate']
+
+
+def test_omitted_display_title_keeps_generic_command(case):
+    invoke(case)
+    assert any(f'-name "Forms2APEX {JOB}"' in script for script in case.scripts)
+    assert 'application_name' not in sqlcl._read_immutable_record(case.intent)
+
+
+@pytest.mark.parametrize('name', [
+    '', ' Leading', 'Trailing ', '-Orders', '.Orders', '_Orders', 'A' * 81,
+    'Orders--QA', 'Orders\nQA', 'Orders\rQA', 'Orders\tQA', 'Orders\x00QA',
+    'Orders" -id 1', "Orders'QA", 'Orders;select', 'Orders&name', 'Orders${name}',
+    'Orders$(name)', 'Orders/name', 'Orders\\name', 'Ordérs', 'Orders\u00a0QA',
+    123, True, [], {},
+])
+def test_invalid_display_title_is_rejected_before_any_sql(case, monkeypatch, name):
+    no_calls(monkeypatch)
+    with pytest.raises(ValueError):
+        invoke(case, application_name=name)
+    assert not case.intent.exists()
+    assert not case.receipt.exists()
+    assert not (case.root / 'import.log').exists()
+
+
+def test_named_import_reconciles_read_only_without_repeating_title(case):
+    result = invoke(case, application_name='Orders Prototype')
+    originals = {p: p.read_bytes() for p in (case.intent, case.receipt, case.root / 'import.log')}
+    case.calls.clear()
+    recovered = invoke(case, reconcile=True)
+    assert case.calls == ['capture', 'validate']
+    assert recovered['application_id'] == result['application_id']
+    assert recovered['application_alias'] == ALIAS
+    assert recovered['target_writes'] is False
+    assert {p: p.read_bytes() for p in originals} == originals
+
+
+@pytest.mark.parametrize('changed', ['input', 'workspace'])
+def test_named_import_preserves_reconciliation_input_and_workspace_guards(case, monkeypatch, changed):
+    invoke(case, application_name='Orders Prototype')
+    no_calls(monkeypatch)
+    if changed == 'input':
+        (case.draft / 'form.apx').write_text('different project input', encoding='utf-8')
+        with pytest.raises(RuntimeError, match='does not match'):
+            invoke(case, reconcile=True)
+    else:
+        with pytest.raises(RuntimeError, match='does not match'):
+            sqlcl.reconcile_apexlang_import(
+                Path('/sql'), 'F2A_APEX', 'OTHER_WORKSPACE', JOB, case.draft,
+                case.root / 'reconcile.log', intent_path=case.intent,
+                expected_draft_sha256=case.binding['draft_sha256'], artifact_binding=case.binding)
+
+
+def test_named_import_cannot_replay_existing_reservation(case, monkeypatch):
+    invoke(case, application_name='Orders Prototype')
+    no_calls(monkeypatch)
+    with pytest.raises(RuntimeError, match='automatic replay'):
+        invoke(case, application_name='Different Prototype')
 
 
 def test_new_api_never_replays_existing_success(case, monkeypatch):

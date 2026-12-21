@@ -9,11 +9,35 @@ from . import forms_query_action as actions
 from .forms_query_key_guard import find_guard
 from .forms_query_equivalence import include_siblings, with_capacity
 from .forms_query_origin import describe, key_checks, key_expression
+from .forms_native_plan import _safe_label
+from .native_source import _humanize
 
 
 def _append(value, addition):
     _need(value.endswith(')\n'), 'PAGE_ANCHOR')
     return (value[:-2] + addition + ')\n').encode()
+
+
+def _query_labels(fields, props):
+    """Use safe, distinct headings. Never change the IDs or underlying query."""
+    labels = {}
+    for field in fields:
+        uid = field['source_item_id']
+        prompt = props[uid].get('Prompt')
+        label = prompt.strip() if _safe_label(prompt) else _humanize(field['source_item_name'])
+        labels[uid] = label if _safe_label(label) else field['source_item_name']
+    # A fallback can itself collide with a different proposed label.
+    while True:
+        values = [v.casefold() for v in labels.values()]
+        duplicates = {v for v in values if values.count(v)>1}
+        changed = False
+        for field in fields:
+            uid = field['source_item_id']
+            if labels[uid].casefold() in duplicates and labels[uid]!=field['source_item_name']:
+                labels[uid] = field['source_item_name']
+                changed = True
+        if not changed:
+            return labels
 
 
 def _render(page, query, table, mapping, fields, target, count, *, policy, action=None, inferred=False):
@@ -30,21 +54,18 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
     if action:
         sql = action[0]
         label = f'Run query {page}'
-    body = _report(page, fields, sql, label, 0)
+    labels = target['query_labels']
+    display = [dict(f,source_item_name=labels[f['source_item_id']]) for f in fields]
+    body = _report(page, display, sql, label, 0)
     a = body.index('    region scope (')
     end = body.index('    region records (')
-    text = (f'{count} query actions share this preview. Enter a key to filter already joined '
-            'synthetic rows. A blank key returns no rows. The source join, clearing, copying '
-            'and commits are not executed. Verify column ownership and transaction scope before migration.')
+    text = ('Enter a search key and choose Refresh results. A blank key shows no rows. '
+            'This preview filters prepared sample rows. It does not run the source join or change shared data.')
     if action:
-        text = (f'{count} source actions share this button. Enter a key to join synthetic inputs and replace '
-                'your private results. An empty result clears this session view. On error, the prior result remains. '
-                'No shared writes, Forms keyboard events or original commits are reproduced.')
-    if action:
-        text += ' Choose the original field before submitting. Other field handlers are not included.'
+        text = ('Choose a source field, enter a search key and select Execute query. '
+                'Results are private to this session. No shared writes, Forms keyboard events or original commits are reproduced.')
         if action[2]:
-            text += (f" Only the key field choice rejects exactly {action[2]} characters. "
-                     "Other choices retain the shared query rules.")
+            text += f" Only the key field choice rejects exactly {action[2]} characters."
     if key_checks(policy,item)==['1=0']:
         text += ' Key format unresolved. This preview cannot return rows.'
     else:
@@ -53,8 +74,7 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
         if policy['case'] in ('UPPER','LOWER'):
             text += ' Use ASCII keys only. Matching uses ' + policy['case'].lower() + 'case.'
     if inferred:
-        text = ('Prototype: inferred tables and invented data. Choose a field, then try A for two matches, '
-                'B for one, or Z for no match. ' + text)
+        text = ('Prototype: inferred tables and sample data. Try A for two matches, B for one or Z for none. ' + text)
     scope = _expand_groups(f'''    region scope (
         name: Query preview
         type: staticContent
@@ -65,11 +85,14 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
             templateOptions: #DEFAULT# }}
     )
 ''')
-    body = (body[:a]+scope+body[end:]).replace(f'alias: FOX_FILTER_{page}',f'alias: FOX_REFRESH_{page}')
+    alias = 'FOX_JOIN' if action else 'FOX_REFRESH'
+    if action:
+        scope = scope.replace('name: Query preview', 'name: Run query', 1)
+    body = body[:a].replace(f'alias: FOX_FILTER_{page}',f'alias: {alias}_{page}',1)+scope+body[end:]
     controls = _expand_groups(f'''    pageItem {item} (
         type: textField
         settings {{ trimSpaces: none }}
-        label {{ label: {json.dumps(key['source_item_name'])} }}
+        label {{ label: {json.dumps('Search key: ' + labels[key['source_item_id']])} }}
         layout {{ sequence: 10
             region: @scope
             slot: regionBody }}
@@ -79,14 +102,25 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
         security {{ sessionStateProtection: unrestricted }}
     )
     button refresh-rows (
-        buttonName: FOX_REFRESH
-        label: Refresh results
+        buttonName: {'FOX_RUN_JOIN' if action else 'FOX_REFRESH'}
+        label: {'Execute query' if action else 'Refresh results'}
         layout {{ sequence: 20
             region: @scope
             slot: change }}
         appearance {{ buttonTemplate: @/text }}
         behavior {{ action: submitPage
             executeValidations: false }}
+    )
+''')
+    controls += _expand_groups(f'''    button return-to-report (
+        buttonName: FOX_BACK_TO_REPORT
+        label: Back to report
+        layout {{ sequence: 30
+            region: @scope
+            slot: change }}
+        appearance {{ buttonTemplate: @/text }}
+        behavior {{ action: redirectThisApp
+            target: {{ page: {target['report_page_id']} }} }}
     )
 ''')
     button = _expand_groups(f'''    button query-refresh-{page} (
@@ -101,8 +135,7 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
     )
 ''')
     if action:
-        body = body.replace(f'FOX_REFRESH_{page}',f'FOX_JOIN_{page}').replace('name: Query preview','name: Run query')
-        controls = controls.replace('FOX_REFRESH','FOX_RUN_JOIN').replace('Refresh results','Execute query') + action[1]
+        controls += action[1]
         button = button.replace('query-refresh-', 'query-join-').replace('FOX_PREVIEW_', 'FOX_JOIN_').replace('Query preview','Run query')
     return _append(body, controls), button, sql
 
@@ -135,6 +168,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
             _need(block['module_id']==module and block['kind']=='Block','MODULE')
             query = parse_refresh(by_id[callers[0]['unit']]['text'])
             target, table, mapping, fields = _bind(query,block,objects,props,trace,files)
+            target = dict(target,query_labels=_query_labels(fields,props))
             page = next((p for p in range(9100,9200) if p not in occupied),None)
             _need(page is not None and len(pages)<20,'PAGE_CAPACITY')
             old = files[target['report_file']].decode()

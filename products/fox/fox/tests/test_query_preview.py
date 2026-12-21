@@ -102,6 +102,52 @@ def test_exact_callers_safe_refresh_and_interleaved_keys(reset,schema,extra,rena
         assert a.execute(f'select * from {table}').fetchall()==rows
 
 
+@pytest.mark.parametrize('rename', [True,False])
+def test_search_guidance_and_navigation_preserve_mapping(rename):
+    from fox.forms_query_action import MEMBER as ACTIONS
+    name, raw = module('SALES', [body()]*3, rename)
+    root = ET.fromstring(raw)
+    fields = root.find('Block').findall('Item')
+    fields[0].set('Prompt', 'Order reference')
+    fields[1].set('Prompt', 'Duplicate heading')
+    fields[2].set('Prompt', 'Duplicate heading')
+    files, _ = render([(name, ET.tostring(root))])
+    g, = json.loads(files[MEMBER])['groups']
+    a, = json.loads(files[ACTIONS])['groups']
+    assert g['key_item']==('BILL_REF' if rename else 'CODE')
+    for page in (g['page_file'],a['page_file']):
+        text=files[page].decode()
+        assert 'Search key: Order reference' in text
+        assert 'heading: "Order reference"' in text and 'Duplicate heading' not in text
+        assert 'heading: "LOCATION"' in text and 'heading: "FLAG"' in text
+        back=text.split('button return-to-report (')[1].split('buttonName: FOX_BACK_TO_REPORT')[1]
+        assert 'action: redirectThisApp' in back and 'label: Back to report' in back
+        assert f"page: {g['report_page_id']}" in back
+    page = files[a['page_file']].decode()
+    assert 'No matching records' not in files[g['page_file']].decode()
+    assert page.index('Enter a search key and try again.') < page.index('savepoint fox_join_refresh')
+    assert page.index('Choose a source field and try again.') < page.index('savepoint fox_join_refresh')
+    assert page.index('for checked_row in') < page.index('No matching records') < page.index('rollback to fox_join_refresh')
+    assert "when l_count=1 then '1 record loaded.'" in page
+    assert "to_char(l_count,'FM9990')" in page
+
+
+def test_prompt_is_inert_even_when_it_resembles_a_button_label():
+    from fox.forms_query_action import MEMBER as ACTIONS
+    name,raw=module('SALES',[body()]*3)
+    root=ET.fromstring(raw)
+    items=root.find('Block').findall('Item')
+    items[0].set('Prompt','Refresh results FOX_REFRESH')
+    items[1].set('Prompt','&APP_TITLE.')
+    items[2].set('Prompt','<b>text</b>')
+    files,_=render([(name, ET.tostring(root))])
+    ticket,=json.loads(files[ACTIONS])['groups']
+    page=files[ticket['page_file']].decode()
+    assert 'Search key: Refresh results FOX_REFRESH' in page
+    assert '&APP_TITLE.' not in page and '<b>text</b>' not in page
+    assert 'heading: "Location"' in page and 'heading: "Flag"' in page
+
+
 def test_ownership_and_distinct_groups():
     standard=body()
     for bad in (standard.replace(':SHIP.CODE',':OTHER.CODE'),standard.replace(':SHIP.CODE',':SHIP.FLAG')):

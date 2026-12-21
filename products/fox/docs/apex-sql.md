@@ -84,6 +84,17 @@ row respectively. All 79 or 58 displayed values per row were checked for
 consistency against the same key in that application. This tests manual
 routing on synthetic data, not automatic keyboard dispatch or shared writes.
 
+## Application titles
+
+For a new build with the matching 0.73.0 adapter and SQLcl wrapper, use a
+recognizable project name such as **Order inquiry**. The title comes from
+the generated application, never a separate browser-supplied import argument.
+The adapter accepts 1–80 ASCII letters, numbers, spaces, periods, hyphens and
+underscores, starting with a letter or number. A trailing space, double
+hyphen or unsupported header keeps the earlier technical title.
+The application ID and alias still identify the particular build. A title
+is not an identifier. Earlier downloads and installed apps are unchanged.
+
 ## Operator contract
 
 By default no builder is enabled and existing ZIP delivery is unchanged.

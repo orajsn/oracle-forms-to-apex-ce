@@ -73,6 +73,7 @@ def test_source_and_schema_guards(units,mode,check,expected):
     a,files,_=package(units,mode,width=12)
     page=files[a['page_file']].decode()
     assert check in page and f'lengthb({expected}) > 12' in page
+    assert 'The test table accepts at most 12 bytes.' in page
     assert ' = '+expected in a['select_sql']
     preview=files['pages/p09100-fox_refresh_9100.apx'].decode()
     assert check.replace('9200','9100') in preview

@@ -1,9 +1,10 @@
 {
-  "version": "0.72.0",
+  "version": "0.73.0",
   "released_on": "2026-12-21",
-  "title": "Check SQL preparation without starting another build",
+  "title": "Recognize the project and navigate generated query pages",
   "changes": [
-    "See whether the export is queued, building or ready. Check the saved request after an interruption and retry only when FOX confirms no build was recorded."
+    "New query pages use readable headings, explain empty results and include Back to report.",
+    "With the matching export builder, safe project titles replace the technical build name. Application IDs and aliases stay unique."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Generated application (0.73.0):** New query pages use safe field
+prompts, show a result count or a no-match message, and link back to
+the source report. The matching export builder keeps supported project
+titles. [What changes for new exports](docs/apex-sql.md#application-titles).
+
 Start here: [one FMB to a downloadable APEX prototype](docs/fox-user-guide.md#short-demo-one-fmb-to-an-apex-download).
 
 **Recover an SQL request (0.72.0):** In **Output**, use **Check SQL status**

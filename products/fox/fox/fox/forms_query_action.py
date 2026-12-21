@@ -76,14 +76,20 @@ begin
      or :APP_SESSION is null or :APP_ID is null then
     raise_application_error(-20061,'Sign in before refreshing.');
   end if;
-  if :{item} is null or not ({form_guard}) or {length}({value}) > {maximum} or lengthb({value}) > 4000 then
-    raise_application_error(-20061,'Enter a valid query key. Prior results retained.');
+  if :{item} is null then
+    raise_application_error(-20061,'Enter a search key and try again. Prior results retained.');
+  end if;
+  if not ({form_guard}) then
+    raise_application_error(-20061,'Check the key length and character rules shown above. Prior results retained.');
+  end if;
+  if {length}({value}) > {maximum} or lengthb({value}) > 4000 then
+    raise_application_error(-20061,'The test table accepts at most {maximum} {"bytes" if semantics=="BYTE" else "characters (4000 bytes maximum)"}. Prior results retained.');
   end if;
   select count(*) into l_nls from nls_session_parameters
     where (parameter='NLS_COMP' and value='BINARY') or (parameter='NLS_SORT' and value='BINARY');
   if l_nls<>2 then raise_application_error(-20061,'Binary comparison settings required.'); end if;
   if {origin_guard} then
-    raise_application_error(-20061,'Choose a field listed for this query. Prior results retained.');
+    raise_application_error(-20061,'Choose a source field and try again. Prior results retained.');
   end if;
   {rejection}
   savepoint fox_join_refresh;
@@ -118,6 +124,11 @@ begin
     for checked_row in ({report}) loop
       null;
     end loop;
+    apex_application.g_print_success_message := case
+      when l_count=0 then 'No matching records. Try another search key.'
+      when l_count=1 then '1 record loaded.'
+      else to_char(l_count,'FM9990') || ' records loaded.'
+    end;
   exception when others then
     rollback to fox_join_refresh;
     raise;

@@ -289,7 +289,7 @@ def import_apexlang_durable(
     sqlcl_path: Path, connection_name: str, workspace: str, job_id: str,
     draft_path: Path, log_path: Path, *, intent_path: Path,
     expected_draft_sha256: str, artifact_binding: dict,
-    pre_write_check=None,
+    pre_write_check=None, application_name=None,
 ) -> dict:
     """One import attempt with immutable reservation and compiled-output proof.
 
@@ -298,6 +298,12 @@ def import_apexlang_durable(
     A timeout before a complete receipt remains deliberately fail-closed.
     """
     alias = _durable_arguments(connection_name, workspace, job_id, artifact_binding, expected_draft_sha256)
+    if application_name is not None and (
+            not isinstance(application_name, str)
+            or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}', application_name)
+            or '--' in application_name or application_name.endswith(' ')):
+        raise ValueError('Unsafe APEX application name')
+    resolved_name = f'Forms2APEX {job_id}' if application_name is None else application_name
     if pre_write_check is not None and not callable(pre_write_check):
         raise ValueError('A callable pre-write freshness check is required')
     input_path = _sqlcl_input_path(draft_path)
@@ -331,6 +337,7 @@ def import_apexlang_durable(
             'connection_name': connection_name, 'workspace': workspace,
             'application_id': app_id, 'application_alias': alias,
             'artifact_binding': artifact_binding, 'input': input_metadata,
+            **({'application_name': resolved_name} if application_name is not None else {}),
         })
         if pre_write_check is not None:pre_write_check()
         result = _run_script(sqlcl_path, ['-S', '-L', '-name', connection_name], [
@@ -339,7 +346,7 @@ def import_apexlang_durable(
             f"where application_id={app_id} or (workspace='{workspace}' and upper(alias)='{alias}'); "
             "if n<>0 then raise_application_error(-20082,'FOX reserved application already exists'); end if; end;\n/",
             f'apex import -input "{input_path}" -workspace {workspace} -id {app_id} '
-            f'-alias {alias} -name "Forms2APEX {job_id}"',
+            f'-alias {alias} -name "{resolved_name}"',
         ], draft_path.parent, timeout=1200)
         output = result.stdout + '\n' + result.stderr
         log_path.write_text(pre_output + '\n--- IMPORT ---\n' + output, encoding='utf-8')

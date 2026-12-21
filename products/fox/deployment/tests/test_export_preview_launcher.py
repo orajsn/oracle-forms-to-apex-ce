@@ -9,6 +9,54 @@ import pytest
 spec=importlib.util.spec_from_file_location('export_launcher',Path(__file__).parents[1]/'run_export_preview.py')
 launcher=importlib.util.module_from_spec(spec);spec.loader.exec_module(launcher)
 
+builder_spec=importlib.util.spec_from_file_location('build_apex_sql',Path(__file__).parents[1]/'build_apex_sql.py')
+builder=importlib.util.module_from_spec(builder_spec);builder_spec.loader.exec_module(builder)
+
+
+@pytest.mark.parametrize('title', ['Order Entry', 'APAC.01_Orders-2', 'A'*80])
+def test_export_title_from_native_header_only(tmp_path, title):
+    app=tmp_path/'application.apx'
+    raw=('app FOX_BLUEPRINT_PROTOTYPE (\n    name: '+json.dumps(title)+'\n)\n').encode()
+    app.write_bytes(raw)
+    assert builder._project_title(tmp_path)==title
+    assert app.read_bytes()==raw
+
+
+@pytest.mark.parametrize('title', ['Other --name', 'Untrusted&APP_ID.', 'A'*81,
+                                  'Book" -id 1', 'A\nNext', ' x', 'trailing ', None, 17])
+def test_export_title_falls_back_for_unsafe_or_unknown_header(tmp_path,title):
+    app=tmp_path/'application.apx'
+    for header,name in [('app FOX_BLUEPRINT_PROTOTYPE (',title),('app FOREIGN (','Safe title')]:
+        app.write_text(header+'\n    name: '+json.dumps(name)+'\n)',encoding='utf-8')
+        assert builder._project_title(tmp_path) is None
+    app.write_bytes(b'app FOX_BLUEPRINT_PROTOTYPE (\n    name: "ok" trailing\n)')
+    assert builder._project_title(tmp_path) is None
+
+def test_native_title_reaches_builder_without_database_access(tmp_path, monkeypatch):
+    from io import BytesIO
+    from zipfile import ZipFile
+    import hashlib
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2]/'converter'))
+    from forms2apex import sqlcl
+    data=BytesIO()
+    with ZipFile(data,'w') as z:
+        z.writestr('application.apx', 'app FOX_BLUEPRINT_PROTOTYPE (\n    name: "Sales Orders"\n)\n')
+    raw=data.getvalue()
+    (tmp_path/'native.zip').write_bytes(raw)
+    monkeypatch.setattr(sqlcl,'validate_apexlang',lambda *args: {'passed':True})
+    monkeypatch.setattr(sqlcl,'_input_members',lambda path: {'sha256':'a'*64})
+    seen=[]
+    def simulate(*args,**kw):
+        seen.append(kw['application_name'])
+        raise RuntimeError('Synthetic stop before import')
+    monkeypatch.setattr(sqlcl,'import_apexlang_durable',simulate)
+    monkeypatch.setattr(sqlcl,'_run_script',lambda *a,**kw: pytest.fail('No SQLcl permitted'))
+    with pytest.raises(RuntimeError,match='Synthetic stop'):
+        builder.build(tmp_path,hashlib.sha256(raw).hexdigest(),'abc',tmp_path/'no-sql','LAB','LAB')
+    assert seen==['Sales Orders']
+    assert (tmp_path/'native.zip').read_bytes()==raw
+
+
 @pytest.fixture
 def configured(tmp_path):
     root=tmp_path/'instance';root.mkdir(mode=0o700)

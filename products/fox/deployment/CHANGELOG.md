@@ -4,6 +4,16 @@ These revisions apply only to independently pinned deployment tools outside the
 measured application bundle. They do not rename or replace a FOX application
 release, image, installation or historical inspection.
 
+## [application 0.73.0] - 2026-12-21
+
+### [improvement] Preserve supported project titles during SQL preparation
+
+Use the updated build_apex_sql.py and matching forms2apex/sqlcl.py together.
+The helper reads only the generated application header and passes an
+independently validated display name into the durable reservation. No change
+to workspace, ID, alias, freshness checks or existing build receipts.
+Source update only, not an operator rollout or target import.
+
 ## [application 0.65.0] - 2026-12-21
 
 ### [feature] Opt in to a separate SQL export worker

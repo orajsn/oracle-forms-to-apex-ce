@@ -10,6 +10,26 @@ import sys
 import zipfile
 
 
+def _project_title(project: Path) -> str | None:
+    """Read only the generated app header; unknown or unsafe titles fall back."""
+    try:
+        with (project / 'application.apx').open(encoding='utf-8') as handle:
+            if handle.readline(256) != 'app FOX_BLUEPRINT_PROTOTYPE (\n':
+                return None
+            line = handle.readline(1024)
+        match = re.fullmatch(r'    name: ("[^\r\n]*")\n?', line)
+        if match is None:
+            return None
+        title = json.loads(match.group(1))
+        if (not isinstance(title, str)
+                or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}', title)
+                or '--' in title or title.endswith(' ')):
+            return None
+        return title
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+
 def build(directory,expected,job,sql,connection,workspace):
     from forms2apex import sqlcl
     alias=sqlcl.alias_for_job(job)
@@ -43,7 +63,8 @@ def build(directory,expected,job,sql,connection,workspace):
             raise ValueError('Unexpected build target.')
     r=sqlcl.import_apexlang_durable(sql,connection,workspace,job,project,directory/'import.log',
         intent_path=directory/'intent.json',expected_draft_sha256=draft,
-        artifact_binding={'job_id':job,'draft_sha256':draft,'package_sha256':expected},pre_write_check=fresh)
+        artifact_binding={'job_id':job,'draft_sha256':draft,'package_sha256':expected},pre_write_check=fresh,
+        application_name=_project_title(project))
     app=r['application_id']
     if type(app) is not int or r['application_alias']!=alias or not r['compiled_metadata_sha256']:
         raise ValueError('Unconfirmed build app.')

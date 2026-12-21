@@ -85,7 +85,7 @@ def selector(info, page, suffix):
     guard = f":{field} is null or lengthb(:{field})<>24 or :{field} not in ({options})"
     return guard, _expand_groups(f'''    pageItem {field} (
         type: selectList
-        label {{ label: Execute Query from field }}
+        label {{ label: Source field }}
         layout {{ sequence: 5
             region: @scope
             slot: regionBody }}
@@ -94,7 +94,7 @@ def selector(info, page, suffix):
             staticValues: {json.dumps(values)}
             displayExtraValues: false
             displayNullValue: true
-            nullDisplayValue: Choose the source field }}
+            nullDisplayValue: Choose a field }}
         sessionState {{ storage: session
             dataType: varchar2 }}
         security {{ sessionStateProtection: unrestricted }}
