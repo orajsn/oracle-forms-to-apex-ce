@@ -41,7 +41,19 @@ def test_real_select_and_rollback_contract(extra,rename):
     page=files[ticket['page_file']].decode()
     assert 'FOX_JOIN_9200' in page and 'FOX_RUN_JOIN' in page
     assert b'Run query 9200' in files[ticket['entry']]
-    assert 'dbms_lock.request' in page and 'rollback to fox_join_refresh' in page
+    assert 'dbms_lock' not in page.lower() and 'rollback to fox_join_refresh' in page
+    guard=ticket['guard_table']
+    assert guard.startswith('FOX_QG_') and ticket['guard_slots']==4096
+    assert guard not in {t['table'] for t in ticket['inputs']}
+    ddl=files['fox-package/supporting-schema.sql'].decode()
+    assert f'CREATE TABLE {guard} (GUARD_SLOT PRIMARY KEY) AS' in ddl
+    assert 'SELECT LEVEL-1 GUARD_SLOT FROM DUAL CONNECT BY LEVEL<=4096;' in ddl
+    assert f'select guard_slot into l_slot from {guard}' in page
+    assert "ora_hash(:APP_ID||':'||:APP_SESSION||':'||l_name,4095)" in page
+    assert 'pragma exception_init(e_busy,-54)' in page and 'when e_busy then' in page
+    assert 'when no_data_found or too_many_rows then' in page
+    assert page.index('savepoint fox_join_refresh') < page.index('for update nowait') < page.index('delete_member')
+    assert page.index('delete_member') < page.index('rollback to fox_join_refresh')
     assert 'commit;' not in page.lower() and 'delete from' not in page.lower()
     assert 'LAB.' not in page and 'WORKSET' not in page
     assert 'apex_collection.add_member' in page and 'apex_collection.delete_member' in page

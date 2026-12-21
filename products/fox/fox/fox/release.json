@@ -1,9 +1,9 @@
 {
-  "version": "0.63.0",
+  "version": "0.63.1",
   "released_on": "2026-12-21",
-  "title": "Collect query column definitions without business records",
+  "title": "Run joined queries without a privileged lock package",
   "changes": [
-    "FOX includes a metadata-only request for each repeated query. Attach the reviewed result to resolve columns. A shared table requirement keeps the original action open."
+    "The synthetic two-table Run query process locks one generated guard row before replacing private results. Use the matching supporting schema. A busy refresh asks the user to retry."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

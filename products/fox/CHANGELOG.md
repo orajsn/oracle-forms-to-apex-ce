@@ -217,6 +217,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.63.1] - 2026-12-21
+
+### [fix] Remove the privileged lock dependency from two-input query actions
+Impact: The APEX parsing schema could not resolve DBMS_LOCK when compiling
+the submitted process, despite successful offline format validation.
+Change: Generate a guard table per operation and schema. Lock one app/session
+bucket NOWAIT under the refresh savepoint before changing the collection.
+Busy, missing or duplicate guards reject the request. No privilege grant.
+Verification: Four synthetic packages passed SQLcl. Two temporary APEX sessions
+held different results concurrently and restored their own rows after query
+failure. This used synthetic inline inputs and buckets, without a physical
+row lock. Injected failure after the first insert restored the prior result
+and preserved unrelated uncommitted changes. The caller could still roll
+these back. Installed button submission and NOWAIT contention are unverified.
+Remaining: Regenerate and install matching support objects in a test schema.
+No new installation, real-trigger completion or public cutover is claimed.
+
 ## [0.63.0] - 2026-12-21
 
 ### [feature] Collect column metadata and separate the owner's staging decision

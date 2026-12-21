@@ -57,13 +57,15 @@ def _report_sql(fields, slots, collection):
     return ('SELECT ' + ', '.join(values) + "\nFROM apex_collections c, JSON_TABLE(c.clob001, '$' COLUMNS ("
             + ', '.join(columns) + ")) j\nWHERE c.collection_name = '" + collection + "'")
 
-def _process(select, report, collection, item, key_type, policy, origin_guard):
+def _process(select, report, collection, item, key_type, policy, origin_guard, guard_table):
     form_guard = ' AND '.join(key_checks(policy,item))
     value = key_expression(policy,item)
     maximum, semantics = re.fullmatch(r'VARCHAR2\(([0-9]+) (CHAR|BYTE)\)',key_type).groups()
     length = 'lengthb' if semantics=='BYTE' else 'length'
     return f"""declare
-  l_status integer;
+  l_slot number;
+  e_busy exception;
+  pragma exception_init(e_busy,-54);
   l_count integer := 0;
   l_size number := 0;
   l_nls integer;
@@ -82,14 +84,18 @@ begin
   if {origin_guard} then
     raise_application_error(-20061,'Choose a field listed for this query. Prior results retained.');
   end if;
-  l_status := dbms_lock.request(id=>dbms_utility.get_hash_value(
-    'FOX_JOIN:'||:APP_ID||':'||:APP_SESSION||':'||l_name,0,1073741823),
-    lockmode=>6,timeout=>0,release_on_commit=>true);
-  if nvl(l_status,-1)<>0 then
-    raise_application_error(-20061,'Refresh busy. Retry after it finishes.');
-  end if;
   savepoint fox_join_refresh;
   begin
+    begin
+      select guard_slot into l_slot from {guard_table}
+      where guard_slot=ora_hash(:APP_ID||':'||:APP_SESSION||':'||l_name,4095)
+      for update nowait;
+    exception
+      when e_busy then
+        raise_application_error(-20061,'Refresh busy. Retry after it finishes.');
+      when no_data_found or too_many_rows then
+        raise_application_error(-20061,'Query guard setup is incomplete. Prior results retained.');
+    end;
     if apex_collection.collection_exists(p_collection_name=>l_name) then
       for old_row in (select seq_id from apex_collections where collection_name=l_name) loop
         apex_collection.delete_member(p_collection_name=>l_name,p_seq=>old_row.seq_id);
@@ -160,6 +166,9 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         suffix = _sha(_canonical([op,proof['schema_sha256']]))[:20].upper()
         collection = 'FOX_JOIN_' + suffix
         inputs, refs, ddl = _inputs(proof,suffix)
+        guard_table = 'FOX_QG_' + suffix
+        ddl += (f'CREATE TABLE {guard_table} (GUARD_SLOT PRIMARY KEY) AS\n'
+                'SELECT LEVEL-1 GUARD_SLOT FROM DUAL CONNECT BY LEVEL<=4096;\n').encode('ascii')
         item = f'P{page}_KEY'
         policy = routing['key_policy']
         require(key_checks(policy,item)!=['1=0'],'KEY_POLICY')
@@ -167,7 +176,7 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         select = _select(q,inputs,refs,item,policy)
         slots = {p['destination']:f'V{i}' for i,p in enumerate(q['projection'],1)}
         report = _report_sql(fields, slots, collection)
-        code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard)
+        code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard,guard_table)
         require(len(code.encode())<30000 and len(report.encode())<30000,'PROCESS_CAPACITY')
         output, button, _ = render(page,q,None,mapping,fields,target,len(group['callers']),
                                     action=(report,control+_controls(code)),policy=policy)
@@ -181,7 +190,7 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
     files['fox-package/supporting-schema.sql'] += b'\n' + ddl
     occupied.add(page)
     ticket.update(status='session_action_generated',page_id=page,page_file=file,
-                  setup_sha256=_sha(ddl),schema_sha256=proof['schema_sha256'],
+                  guard_table=guard_table,guard_slots=4096,setup_sha256=_sha(ddl),schema_sha256=proof['schema_sha256'],
                   entry=entry,inputs=inputs,key_item=item,collection=collection,
                   projection_slots=slots,select_sql=select,report_sql=report,
                   scope='synthetic_inputs_private_replacement',runtime_verified=False)

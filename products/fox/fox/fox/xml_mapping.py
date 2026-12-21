@@ -205,7 +205,7 @@ def mapping_catalog():
     rules.append(("fox.query.synthetic-refresh", "Repeated item query keys, one proven block and complete restricted refresh grammar.",
                   "A key-bound report over prejoined synthetic rows; the shared stage is not modified.",
                   "Original joins, table clearing, transaction boundaries and event timing require review."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 35,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 36,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -1657,7 +1657,7 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             b"of a synthetic private replacement use PRIVATE_TEST_CONFIRMED. Alternatively use reviewed declarations. "
             b"Only after confirming private replacement, supply its header and three normalized CREATE TABLE declarations "
             b"as the named SQL attachment. No data or executable scripts. Use VARCHAR2(n BYTE or CHAR), NUMBER or DATE. "
-            b"Run query needs the empty input tables from supporting-schema.sql, synthetic rows and DBMS_LOCK access. "
+            b"Run query needs both empty input tables and the populated FOX_QG guard from supporting-schema.sql. Load synthetic inputs only. "
             b"It replaces the entire private collection on success, not shared rows. Original commits and key events are not ported.\n")
         metadata["query_refresh_sha256"] = _sha(files["fox-package/query-refresh.json"])
         files["fox-package/README.md"] += (

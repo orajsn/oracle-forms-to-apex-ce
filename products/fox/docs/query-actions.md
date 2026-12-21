@@ -79,7 +79,7 @@ stay in preview. Never remove columns or change types to force approval.
    A changed source requires a fresh request. An invalid definition keeps
    the preview; check its reason in the results. Do not edit a sealed ZIP.
 5. In a disposable test schema, have the administrator review the generated
-   supporting schema and DBMS_LOCK access. The generated FOX_QL and FOX_QR
+   supporting schema and the refresh guard. The generated FOX_QL and FOX_QR
    tables are empty. Use the ticket's inputs and column aliases to load
    synthetic rows only. Open **Run query** from the report and enter the key.
    The separate **Query preview** still filters the old prejoined projection.
@@ -139,6 +139,47 @@ runs the shared routine. Check the saved result and `routing` in
   failed submission, verify the previous private result survives and cannot
   be mistaken for a successful refresh. Test two browser sessions and two
   overlapping submissions in one session separately.
+
+## Refresh guard
+
+For two-input Run query pages generated from 0.63.1 onward, use the exact
+supporting-schema.sql paired with the ZIP. It creates a FOX_QG table per
+operation and schema, alongside FOX_QL and FOX_QR. This replaces the
+DBMS_LOCK requirement for this path only. Do not reuse a partial setup.
+The guard stores only 4,096 integers, not keys, users or result rows.
+The session's application ID, session ID and collection name select a bucket.
+A collision can cause an unnecessary retry but must never mix results.
+
+The process takes a row lock with FOR UPDATE NOWAIT before replacing the
+collection. A competing request gets a retry error; it does not wait or replay.
+A missing guard row is a setup error. Failure rolls back to the refresh
+savepoint and re-raises. The caller owns the outer transaction.
+
+Before rollout in an approved **disposable test schema**:
+
+1. Verify that the guard named in the receipt has 4,096 distinct slots,
+   from 0 to 4,095. Test an unmatched key, duplicate matches and replacement.
+2. Hold the relevant guard row in a separate test transaction. Check that
+   the page reports busy and that the prior result is unchanged. Roll back
+   that test transaction; retry once and confirm replacement succeeds.
+3. Verify a failed query leaves the prior result and pre-refresh unrelated
+   changes intact. Check two overlapping sessions with different row sets.
+   A test using an inline bucket list cannot verify actual lock contention.
+4. Verify that the chosen key field, validations, error handlers, detail
+   population and downstream reports behave as required. A private result
+   does not reproduce an original shared commit or a cross-session workflow.
+
+### What has been exercised
+
+The isolated lab ran the collection logic in new sessions of an existing
+synthetic APEX app. The test substituted inline inputs and an inline bucket
+list, so it did not acquire a physical guard lock. It verified duplicate and
+unmatched rows, different simultaneous results, whole-result replacement,
+an empty result, invalid origin rejection, and rollback after a query error.
+A separate fault injection after the first add checked that the prior rows
+returned without committing or discarding unrelated pending work. Missing
+and duplicate simulated slots were rejected. All temporary sessions were
+closed. This was not a browser submission of an installed generated page.
 
 ## Verification boundary
 

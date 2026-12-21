@@ -51,11 +51,12 @@ def test_exact_origin_and_events():
     assert not any(u['status']=='generated_wired_adapted' for u in report['mapping_ledger']['code_units'])
     page=files[a['page_file']].decode()
     assert 'CODE;' not in page and 'P9200_ORIGIN' in page
-    assert page.index('not in (')<page.index('dbms_lock.request')<page.index('delete_member')
+    assert page.index('not in (')<page.index('for update nowait')<page.index('delete_member')
     for o in route['origins']:
         assert o['name']+';'+o['token'] in page
         assert "'"+o['token']+"'" in page and page.count(o['token'])==2
     for old in (package(width=19)[0],package('CHAR')[0]):
+        assert old['guard_table']!=a['guard_table']
         assert not {o['token'] for o in route['origins']} & {o['token'] for o in old['routing']['origins']}
     for bad in ('location','UNSAFE;OTHER','X,Y','X"Y'):
         changed=deepcopy(route)

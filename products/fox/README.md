@@ -1,5 +1,9 @@
 # FOX: Form to APEX
 
+**Two-input query fix (0.63.1):** The generated private refresh uses a
+FOX-owned row lock in place of DBMS_LOCK. Regenerate the package and use
+its matching [supporting schema](docs/query-actions.md#refresh-guard).
+
 **Query metadata request (0.63.0):** The package includes a read-only
 request for your DBA. Attach the returned column metadata to check the
 join without sending records. [Collect and review definitions](docs/query-actions.md#metadata-request).
