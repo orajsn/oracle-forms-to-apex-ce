@@ -42,6 +42,7 @@ def test_roundtrip_and_private_decision(renamed,decision,reason):
     assert ticket['snapshot']['owner_verified_by_fox'] is False
     assert len(ticket['projected_owners'])==4
     assert ('page_id' in ticket)==(reason is None)
+    assert 'binding_issues' not in ticket
     sql=files[need['metadata_query']].decode()
     assert sql.count(';')==1 and sql.endswith('order by slot_no, pos;\n')
     assert sql.count('join all_tab_cols')==1 and sql.count('select evidence from lines')==1
@@ -51,6 +52,29 @@ def test_roundtrip_and_private_decision(renamed,decision,reason):
     assert not any(x in files['fox-package/supporting-schema.sql'] for x in [b'LAB.',b'-- FIELD'])
     if reason:
         assert not any('fox_join_' in k for k in files)
+
+
+@pytest.mark.parametrize('renamed',[False,True])
+def test_returned_metadata_binding_issues(renamed):
+    docs,name,need,rows=fixture('PRIVATE_TEST_CONFIRMED',renamed)
+    evidence=raw(rows).replace(b'ORIGIN B20',b'UNRELATED B20')
+    evidence=evidence.replace(b'OPTIONAL_KEY B20',b'STATE B20')
+    files,_=render(docs+[(name,evidence)])
+    ticket,=json.loads(files[MEMBER])['groups']
+    assert ticket['reason']=='COLUMN_MISSING_OR_AMBIGUOUS'
+    assert ticket['status']=='preview_only'
+    assert ticket['binding_issues']=={'missing':['OPTIONAL_KEY','ORIGIN'],'ambiguous':['STATE']}
+    assert not any('fox_join_' in k for k in files)
+    assert b'FOX_QL_' not in files['fox-package/supporting-schema.sql']
+
+
+def test_invalid_returned_metadata_has_no_binding_evidence():
+    docs,name,need,rows=fixture('PRIVATE_TEST_CONFIRMED')
+    files,_=render(docs+[(name,raw(rows[:-1]))])
+    ticket,=json.loads(files[MEMBER])['groups']
+    assert ticket['status']=='preview_only'
+    assert ticket['reason']!='COLUMN_MISSING_OR_AMBIGUOUS'
+    assert 'binding_issues' not in ticket
 
 
 def test_broken_input():

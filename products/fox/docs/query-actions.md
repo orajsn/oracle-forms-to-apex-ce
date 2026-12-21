@@ -59,6 +59,24 @@ one timeout and a targeted fresh-session retest. Conventional exports were
 captured, not separately reimported. Unrelated pages, automatic events and
 production integration are outside the verified flow.
 
+## Review input columns
+
+When the three table definitions are readable and match the requested
+objects, FOX checks each required source name against both inputs. For
+example, a missing OPTIONAL_KEY means neither definition lists that join
+column. An ambiguous STATE means both definitions list it. Ask the schema
+owner to check the resolved tables or views, aliases and the original
+projection. Do not delete a real column just to make the check pass.
+
+The result shows up to 12 affected names. The complete lists for each
+operation are under `binding_issues` in `fox-package/query-actions.json`.
+Return corrected, complete metadata for that operation and generate a new
+version. If the original query actually needs a qualified reference,
+the source and mapping require review. FOX does not choose a side.
+The query stays preview-only for this conflict; other valid output can
+still be reviewed. Older saved results may have only the summary reason.
+This check neither confirms a shared-table policy nor enables shared writes.
+
 ## Metadata request
 
 Instead of transcribing column lists, open **Connect customer tables later** or **Setup for preview**

@@ -1,5 +1,9 @@
 # FOX: Form to APEX
 
+**Query column review (0.68.0):** When table definitions do not match,
+see which columns neither input supplies and which appear in both.
+[How to correct the mapping](docs/query-actions.md#review-input-columns).
+
 **Single-file upload (0.67.0):** Drop one FMB or use **Choose file**.
 Replace or clear the selection before **Prepare FMB**. If the connection
 breaks, choose **Check preparation status** instead of uploading again.

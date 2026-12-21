@@ -1,9 +1,9 @@
 {
-  "version": "0.67.0",
+  "version": "0.68.0",
   "released_on": "2026-12-21",
-  "title": "Drop a Forms file or choose it from your device",
+  "title": "Find missing or ambiguous query columns",
   "changes": [
-    "Select, replace or clear one FMB before uploading. FOX flags a wrong file type, empty file, oversized file or multiple files before preparation."
+    "When the two input definitions do not identify one source for each query column, FOX lists the missing and ambiguous names separately. Correct the definitions and generate a new version."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

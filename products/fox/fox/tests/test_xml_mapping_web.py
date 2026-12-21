@@ -146,6 +146,43 @@ def test_bound_query_request_and_action_history(client, attach):
     assert jobs.sha(c.get(run['download_url']).content)==run['package_sha256']
 
 
+@pytest.mark.parametrize('renamed', [False, True])
+def test_query_binding_issues_survive_authenticated_history(client, renamed):
+    from test_query_action import example
+    docs, filename, ddl = example(rename=renamed)
+    publish_prepared_fixture(client, docs)
+    # One join input is missing, and both tables now expose the same filter.
+    broken = ddl.replace(b'OPTIONAL_KEY', b'OTHER_KEY').replace(b'ORIGIN ', b'STATE DATE, ORIGIN ')
+    c, _, pid, _, run = finish(client, [(filename, broken)])
+    ticket, = run['query_actions']
+    assert ticket['reason'] == 'COLUMN_MISSING_OR_AMBIGUOUS' and ticket['page'] is None
+    issues = dict(missing=['OPTIONAL_KEY'], ambiguous=['STATE'])
+    assert ticket['binding_issues'] == dict(issues, total=2)
+    assert c.get(f'/api/projects/{pid}/xml-mapping').json()['runs'] == [run]
+    files = _members(c.get(run['download_url']).content)
+    saved, = json.loads(files['fox-package/query-actions.json'])['groups']
+    assert saved['binding_issues'] == issues
+    assert not any('fox_join_' in name for name in files)
+    assert not run['runtime_verified'] and not run['business_behavior_accepted']
+
+
+def test_query_binding_issues_are_bounded_and_source_bound():
+    names = [f'ITEM_{i:02}' for i in range(25)]
+    pattern = dict(projection=[dict(source=s) for s in names], optional_join=dict(left='L', right='R'))
+    ticket = dict(status='preview_only', reason='COLUMN_MISSING_OR_AMBIGUOUS',
+                  binding_issues=dict(missing=names[:9], ambiguous=names[9:]))
+    assert jobs._query_binding_issues(ticket, pattern) == dict(
+        missing=names[:9], ambiguous=names[9:12], total=25)
+    for bad in ([], None, {}, dict(missing=[], ambiguous=[]),
+                dict(missing=['R'], ambiguous=['R']), dict(missing=['L','L'], ambiguous=[]),
+                dict(missing=['R','L'], ambiguous=[]), dict(missing=['UNRELATED'], ambiguous=[]),
+                dict(missing=['L'], ambiguous=[], note='do not expose')):
+        with pytest.raises(ValueError):
+            jobs._query_binding_issues(dict(ticket, binding_issues=bad), pattern)
+    with pytest.raises(ValueError):
+        jobs._query_binding_issues(dict(ticket, status='session_action_generated'), pattern)
+
+
 def test_auth_origin_and_cross_owner(client):
     c, root, pid, assessment, body = prepare(client)
     c.headers['Origin'] = 'https://other.invalid'

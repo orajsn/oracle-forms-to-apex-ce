@@ -36,6 +36,7 @@ def test_real_select_and_rollback_contract(extra,rename):
     files,report = render(docs+[(filename,ddl)])
     ticket = json.loads(files[MEMBER])['groups'][0]
     assert ticket['status']=='session_action_generated', ticket.get('reason')
+    assert 'binding_issues' not in ticket
     assert not ticket['whole_trigger_converted'] and not ticket['runtime_verified']
     assert len(ticket['callers'])==3
     assert all(u['target']['action_page']==9200 for u in report['mapping_ledger']['code_units'])
@@ -94,8 +95,45 @@ def test_bad_contract_keeps_preview(old,new,reason):
     files,_=render(docs+[(filename,ddl.replace(old,new))])
     ticket=json.loads(files[MEMBER])['groups'][0]
     assert ticket['status']=='preview_only' and ticket['reason']==reason
+    if reason!='COLUMN_MISSING_OR_AMBIGUOUS':
+        assert 'binding_issues' not in ticket
     assert not any('fox_join_' in name for name in files)
     assert b'FOX_QL_' not in files['fox-package/supporting-schema.sql']
+
+
+@pytest.mark.parametrize('rename',[False,True])
+def test_exhaustive_missing_and_ambiguous_source_columns(rename):
+    docs,filename,ddl=example(rename=rename)
+    # Missing from both inputs, duplicated in both,
+    # plus an unrelated input name which must not appear in the evidence.
+    ddl=ddl.replace(b'ORIGIN varchar2',b'UNRELATED varchar2')
+    ddl=ddl.replace(b'OPTIONAL_KEY varchar2',b'STATE DATE, OPTIONAL_KEY varchar2')
+    files,_=render(docs+[(filename,ddl)])
+    ticket,=json.loads(files[MEMBER])['groups']
+    assert ticket['status']=='preview_only'
+    assert ticket['reason']=='COLUMN_MISSING_OR_AMBIGUOUS'
+    assert ticket['binding_issues']=={'missing':['ORIGIN'],'ambiguous':['STATE']}
+    assert not any('fox_join_' in name for name in files)
+    assert b'FOX_QL_' not in files['fox-package/supporting-schema.sql']
+
+
+def test_renamed_source_key_is_reported_not_its_target():
+    docs,filename,ddl=example(rename=True)
+    files,_=render(docs+[(filename,ddl.replace(b'BILL_ID varchar2',b'UNRELATED varchar2'))])
+    ticket,=json.loads(files[MEMBER])['groups']
+    assert ticket['reason']=='COLUMN_MISSING_OR_AMBIGUOUS'
+    assert ticket['binding_issues']=={'missing':['BILL_ID'],'ambiguous':[]}
+
+
+@pytest.mark.parametrize('old,new,expected',[
+    (b'OPTIONAL_KEY',b'MISSING',{'missing':['OPTIONAL_KEY'],'ambiguous':[]}),
+    (b'OPTIONAL_KEY',b'STATE DATE, OPTIONAL_KEY',{'missing':[],'ambiguous':['STATE']}),
+])
+def test_single_binding_issue_categories(old,new,expected):
+    docs,filename,ddl=example()
+    files,_=render(docs+[(filename,ddl.replace(old,new))])
+    ticket,=json.loads(files[MEMBER])['groups']
+    assert ticket['binding_issues']==expected
 
 
 def test_stale_or_unconsumed_declaration():
@@ -155,3 +193,15 @@ def test_wide_interleaved_ownership_and_hidden_columns(width,callers,extra):
             db.execute(f"insert into {entry['table']} ({cols}) values ({marks})",vals)
         rows=db.execute(ticket['select_sql'],{ticket['key_item']:'key'}).fetchall()
         assert rows==[tuple(values)]
+
+
+def test_package_binding_issues_are_not_api_truncated():
+    docs=wide_case(30,3,False)
+    filename,ddl=docs[-1]
+    # Every projected source is now absent; MATCH_ID remains uniquely resolved.
+    for i in reversed(range(30)):
+        ddl=ddl.replace(f'S{i} VARCHAR2'.encode(),f'OTHER{i} VARCHAR2'.encode())
+    files,_=render(docs[:-1]+[(filename,ddl)])
+    ticket,=json.loads(files[MEMBER])['groups']
+    assert ticket['binding_issues']=={'missing':sorted(f'S{i}' for i in range(30)),'ambiguous':[]}
+    assert ticket['reason']=='COLUMN_MISSING_OR_AMBIGUOUS'

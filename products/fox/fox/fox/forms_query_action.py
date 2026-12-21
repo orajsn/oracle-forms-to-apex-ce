@@ -205,6 +205,8 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         amended = append(files[entry].decode(),button)
     except ContractError as error:
         ticket.update(status='preview_only',reason=str(error))
+        if str(error)=='COLUMN_MISSING_OR_AMBIGUOUS' and error.binding_issues is not None:
+            ticket['binding_issues'] = error.binding_issues
         return ticket
     file = f'pages/p{page:05d}-fox_join_{page}.apx'
     files[file], files[entry] = output, amended

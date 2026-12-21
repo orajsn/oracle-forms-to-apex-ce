@@ -50,6 +50,36 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
  await page.getByText('fox-package/metadata-request-1234567890abcdef1234.sql').waitFor();
  await page.screenshot({path:path.join(output,'query-needs-schema.png'),fullPage:true});
+ // Synthetic binding diagnostics: old receipts remain valid, new issues are bounded and fail closed.
+ await page.evaluate(()=>Object.assign(window.f.runs[0].query_actions[0],{reason:'COLUMN_MISSING_OR_AMBIGUOUS',binding_issues:{missing:['ABSENT'],ambiguous:['DUPLICATE'],total:2}}));
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Missing from both input tables: ABSENT.').waitFor();
+ await page.getByText('Found in both input tables; the owner must clarify which to use: DUPLICATE.').waitFor();
+ await page.getByText(/Check the two input tables/).waitFor();
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await page.screenshot({path:path.join(output,'query-binding-mobile.png'),fullPage:true});
+ await page.setViewportSize({width:1200,height:900});
+ await page.screenshot({path:path.join(output,'query-binding-desktop.png'),fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ await page.evaluate(()=>{window.f.runs[0].query_actions[0].binding_issues={missing:Array.from({length:12},(_,i)=>'COLUMN_'+String(i).padStart(2,'0')),ambiguous:[],total:13};});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Additional column issues are listed in query-actions.json in the package.').waitFor();
+ for(const invalid of [
+  {missing:['A'],ambiguous:['A'],total:2},
+  {missing:['B','A'],ambiguous:[],total:2},
+  {missing:['bad'],ambiguous:[],total:1},
+  {missing:['A'],ambiguous:[],total:2},
+  {missing:['A'],ambiguous:[],total:1,extra:true},
+  {missing:[],ambiguous:[],total:0}
+ ]){
+  await page.evaluate(value=>{window.f.runs[0].query_actions[0].binding_issues=value;},invalid);
+  await page.getByRole('button',{name:'Refresh mapping status'}).click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
+ }
+ await page.evaluate(()=>{delete window.f.runs[0].query_actions[0].binding_issues;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Check the query definitions').waitFor();
  for(const [reason,label] of [['OWNER_REVIEW_REQUIRED','Columns match. Confirm who needs the results.'],['SHARED_STAGE_REQUIRED','Shared results need a different workflow']]){
   await page.evaluate(reason=>{window.f.runs[0].query_actions[0].reason=reason;},reason);
   await page.getByRole('button',{name:'Refresh mapping status'}).click();

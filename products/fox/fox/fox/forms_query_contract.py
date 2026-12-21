@@ -15,7 +15,9 @@ _HEADER = re.compile(rf'CREATE\s+TABLE\s+({_TABLE})\s*\(\s*',re.ASCII)
 
 
 class ContractError(ValueError):
-    pass
+    def __init__(self, reason, *, binding_issues=None):
+        super().__init__(reason)
+        self.binding_issues = binding_issues
 
 
 def require(ok, reason):
@@ -90,10 +92,23 @@ def resolve(op, query, supporting, visible):
     require(all(len(tables[t])<=500 for t in tables),'TABLE_WIDTH')
     stage = tables[query['staging_table']]
     roles = {}
+    missing, ambiguous = [], []
     for name in need['source_columns']:
         owners = [t for t in query['input_tables'] if name in tables[t]]
-        require(len(owners)==1,'COLUMN_MISSING_OR_AMBIGUOUS')
-        roles[name] = owners[0]
+        if not owners:
+            missing.append(name)
+        elif len(owners) > 1:
+            ambiguous.append(name)
+        else:
+            roles[name] = owners[0]
+    if missing or ambiguous:
+        # Only logical names required by this source query may leave this boundary.
+        # Never publish a partial list or any of the supplied declarations.
+        names = missing + ambiguous
+        issues = None
+        if 1 <= len(names) <= 1000 and all(re.fullmatch(_ID, name, re.ASCII) for name in names):
+            issues = dict(missing=missing, ambiguous=ambiguous)
+        raise ContractError('COLUMN_MISSING_OR_AMBIGUOUS', binding_issues=issues)
     key, optional = query['key'], query['optional_join']['right']
     left,right=roles[key],roles[optional]
     require(left!=right and query['optional_join']['left']==key,'JOIN_ENDPOINTS')

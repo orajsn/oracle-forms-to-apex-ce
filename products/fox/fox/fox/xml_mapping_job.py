@@ -29,6 +29,26 @@ SCOPE_NOTICE = ('FOX processes Forms XML locally and generates one synthetic APE
     'Source-unit notes identify the behavior each screen supports. Generation uses no AI calls or database imports.')
 
 
+def _query_binding_issues(ticket, pattern):
+    """Expose bounded column names, never attachment text or reviewed decisions."""
+    issues = ticket['binding_issues']
+    if (ticket['status'] != 'preview_only' or ticket.get('reason') != 'COLUMN_MISSING_OR_AMBIGUOUS'
+            or not isinstance(issues, dict) or set(issues) != {'missing', 'ambiguous'}):
+        raise ValueError('Invalid query column review.')
+    allowed = {p['source'] for p in pattern['projection']} | set(pattern['optional_join'].values())
+    missing, ambiguous = issues['missing'], issues['ambiguous']
+    for names in (missing, ambiguous):
+        if (not isinstance(names, list) or len(names) > 1000
+                or not all(isinstance(n, str) and re.fullmatch(r'[A-Z][A-Z0-9_$#]{0,127}', n)
+                           and n in allowed for n in names)
+                or names != sorted(set(names))):
+            raise ValueError('Invalid query column names.')
+    total = len(missing) + len(ambiguous)
+    if not 1 <= total <= 1000 or set(missing).intersection(ambiguous):
+        raise ValueError('Contradictory query column review.')
+    return dict(missing=missing[:12], ambiguous=ambiguous[:max(0, 12-len(missing))], total=total)
+
+
 def encoded(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False,
                       allow_nan=False).encode('utf-8')
@@ -216,6 +236,8 @@ def checked_output(c, root, run, *, interface_csv=False):
                 raise ValueError('Inconsistent query action evidence.')
             details['query_actions'].append(dict(preview=g['page_id'],page=page,filename=filename,
                 reason=ticket.get('reason'),tables=ticket['requirements']['tables']))
+            if 'binding_issues' in ticket:
+                details['query_actions'][-1]['binding_issues'] = _query_binding_issues(ticket, g['pattern'])
             if 'prototype' in ticket:
                 proto=ticket['prototype']
                 if (not done or proto['schema_verified'] is not False or proto['integrated'] is not False

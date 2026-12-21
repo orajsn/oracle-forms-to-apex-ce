@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.68.0] - 2026-12-21
+
+### [improvement] Identify exactly which query columns need owner review
+
+Impact: Reviewers can distinguish missing inputs from names found in both
+tables without correcting one column per generation attempt.
+Change: Check all required logical names against both supplied definitions.
+Show up to 12 affected names and preserve the complete lists in the package.
+Unresolved queries stay in preview. Older packages remain readable.
+Delivery: Source only; no public upgrade, new application or database changes.
+Verification: Generated packages, authenticated test API, renamed fixtures,
+synthetic Chromium flow, and deliberately conflicting test definitions against
+two retained query layouts. No customer database or original SQL executed.
+Remaining: Actual source ownership, shared visibility, pending edits and
+transaction behavior still require matching metadata and owner decisions.
+
 ## [0.67.0] - 2026-12-21
 
 ### [improvement] Choose or drop one FMB and correct it before upload
