@@ -67,7 +67,7 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
   });
   try{
    await page.goto('http://localhost/');await page.addStyleTag({content:css});await page.addScriptTag({content:js});
-   await page.getByLabel('Forms FMB file').waitFor();
+   await page.getByLabel('Forms FMB file').or(page.getByRole('button',{name:'Next',exact:true})).first().waitFor();
    const h={page,calls,holdUpload:()=>{uploadGate=new Promise(resolve=>{releaseUpload=resolve;});},releaseUpload:()=>releaseUpload(),postCount:()=>calls.filter(c=>c.method==='POST').length,getCount:()=>calls.filter(c=>c.method==='GET').length,set:values=>{if('state'in values)state=values.state;if('getFailure'in values)getFailure=values.getFailure;if('uncertain'in values)uncertain=values.uncertain;if('stale'in values)stale=values.stale;if('malformed'in values)malformed=values.malformed;if('adoptionReject'in values)adoptionReject=values.adoptionReject;},upload:async()=>{await page.getByLabel('Forms FMB file').setInputFiles({name:'synthetic.fmb',mimeType:'application/octet-stream',buffer:Buffer.from('SYNTHETIC_NOT_ORACLE_BINARY')});await page.getByRole('button',{name:'Prepare FMB',exact:true}).click();}};
    await run(h);
    assert.deepEqual(errors,[]);
@@ -130,6 +130,10 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
   await scenario('happy-poll-next-convert',async h=>{
    const {page}=h;
    assert.equal(await page.getByRole('combobox').count(),0,'no preparation mode dropdown');
+   const steps=page.getByRole('navigation',{name:'Conversion steps'});
+   assert.equal(await steps.getByRole('button').count(),3);
+   assert.equal(await steps.getByRole('button',{name:/Review and generate/}).isDisabled(),true);
+   assert.equal(await steps.getByRole('button',{name:/Output/}).isDisabled(),true);
    assert.equal(await page.getByRole('button',{name:'Prepare an FMB',exact:true}).count(),0,'no redundant action on the upload step');
    assert.equal(await page.getByText('No saved version to select').count(),0,'no empty version picker on the upload step');
    assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
@@ -146,9 +150,19 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
    assert.match(h.calls.find(c=>c.method==='POST').body,/name="preparation_mode"\r\n\r\ndevelopment_preserve/);
    assert.ok(h.getCount()>gets,'automatic refresh issued a GET');assert.equal(h.postCount(),1,'poll did not replay upload');
    await page.getByText('FOX has read your form. Choose Next to review it before generating APEX.',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).count(),0);
+   await page.getByRole('button',{name:'Choose a different FMB'}).click();
+   await page.getByLabel('Forms FMB file').setInputFiles({name:'replacement.fmb',mimeType:'application/octet-stream',buffer:Buffer.from('SYNTHETIC')});
+   assert.equal(await page.getByRole('button',{name:'Next',exact:true}).count(),0);
+   await page.getByRole('button',{name:'Clear file'}).click();
+   await page.getByRole('button',{name:'Next',exact:true}).waitFor();
+   assert.equal(h.postCount(),1);
    const stopped=h.getCount();await page.clock.runFor(16000);assert.equal(h.getCount(),stopped,'terminal preparation stopped polling');
    await page.getByRole('button',{name:'Next',exact:true}).evaluate(button=>{button.click();button.click();});
    await page.getByRole('region',{name:'Convert the project',exact:true}).waitFor();
+   assert.equal(await steps.getByRole('button',{name:/Review and generate/}).getAttribute('aria-current'),'step');
+   await page.getByRole('region',{name:'Form review'}).waitFor();
+   assert.equal(await page.getByRole('checkbox').count(),1);
    assert.equal(h.postCount(),2);assert.equal(await page.evaluate(()=>window.refreshCount),1);
    assert.equal(await page.getByRole('button',{name:'Continue to Convert',exact:true}).count(),0,'no separate continue click');
    assert.equal(await page.getByRole('button',{name:'Next',exact:true}).count(),0,'adoption leaves Upload');

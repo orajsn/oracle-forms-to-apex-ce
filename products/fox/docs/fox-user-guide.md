@@ -25,7 +25,7 @@ Choose **Clear filters** to reset the view. Signing out clears the search.
 ## Short demo: one FMB to an APEX download
 
 Use the hosted export-only workflow with Forms preparation and SQL export
-configured (source version 0.72.0). Check the version served by your site.
+configured (source version 0.76.0). Check the version served by your site.
 Use only an approved demo file. Never upload credentials or production data.
 For a presentation, also open an existing result from the same source so you
 can identify it as a saved example if the live build takes time.
@@ -34,15 +34,16 @@ can identify it as a saved example if the live build takes time.
    project**. Drop one FMB and choose **Prepare FMB**. The server extracts
    the file. If the connection drops, return to **Upload** and use **Check
    preparation status**. Do not upload the same file again.
-2. **Review.** Choose **Next**, then expand **Related files and where used**.
+2. **Review and generate.** Choose **Next**, then expand **Related files and where used**.
    Search for a field or event. A reference is not proof something is missing.
    Use **Add supporting files** for readable XML, PLD, SQL, PKS or PKB, then
    **Upload and review**. Earlier versions stay available. You can leave
    unresolved business decisions for review when a prototype is supported.
-3. **Generate.** Review the synthetic-data scope, acknowledge it once and
-   choose **Generate APEX package**. Show the generated and unfinished counts.
+3. **Confirm the scope.** Review any **Routine and button impacts**.
+   Acknowledge the synthetic-data scope once and choose **Generate APEX
+   package**. FOX opens Output after the request is confirmed.
    A validated APEXlang ZIP is not the application SQL file.
-4. **Export.** Open **Output**. If SQL is already ready, skip preparation.
+4. **Output.** Show the generated and unfinished counts. If SQL is already ready, skip preparation.
    Otherwise, **Prepare APEX SQL** creates a new app in the configured build
    workspace. Use it only if authorized. It does not deploy to your target.
    **Check SQL status** reads the same request; a build under review is never

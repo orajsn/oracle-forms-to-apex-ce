@@ -147,7 +147,7 @@ export default function HostedFormsPreparation({projectId,source,busy,unknownOut
    const result=job(await request(base,body));
    if(!live.current)return;
    if(result.job_id!==id)throw Error('Unconfirmed upload');
-   clearPending(id);setFocusId(id);setFile(null);
+   clearPending(id);setFocusId(id);setFile(null);setShowPicker(false);
    setJobs(previous=>[result,...previous.filter(j=>j.job_id!==id)]);
   }catch(e){
    if(!live.current)return;
@@ -174,7 +174,7 @@ export default function HostedFormsPreparation({projectId,source,busy,unknownOut
    {lead&&usable&&waiting(j)&&<p>FOX will check for a result. You can leave and reopen this project. Do not upload this file again.</p>}
    {usable&&j.status==='BLOCKED'&&<p>FOX could not prepare this file. Check the original with your Forms owner. Choose a corrected copy or give the request ID below to your operator.</p>}
    {j.list_placeholder&&<p className="fw-notice" role="status">Check {j.list_placeholder.block}.{j.list_placeholder.item}: option {j.list_placeholder.index} has no label or value. FOX preserved the blank entry. Confirm what it should do before using this list in APEX.</p>}{j.preparation_mode==='development_preserve'&&j.credential_review&&<><p>{j.status==='CREDENTIAL_REVIEW_REQUIRED'?'FOX found possible credentials. Correct the original development source and upload it as a new request.':'No possible credentials were flagged by the preparation check.'}</p><details className="fw-preparation-help"><summary>Source review details</summary><p>Download the retained XML to review source content. Downloads do not submit it for AI processing.</p><ul>{(j.status==='CREDENTIAL_REVIEW_REQUIRED'?['overridden','all']:['overridden','all','effective']).map(v=><li key={v}><a href={`${base}/${encodeURIComponent(j.job_id)}/source/${v}`}>Download {v==='all'?'Oracle ALL':v==='overridden'?'Oracle OVERRIDDEN':'effective'} XML</a></li>)}</ul>{(j.status==='CREDENTIAL_REVIEW_REQUIRED'?['overridden','all']:['overridden','all','effective']).map(variant=>{const r=j.credential_review![variant];return <div key={variant}><p><strong>{variant}:</strong> {r.finding_count} possible credential finding{r.finding_count===1?'':'s'}{r.findings_truncated?' (some locations omitted)':''}.</p>{r.findings.length>0&&<ul>{r.findings.map((f,i)=><li key={i}>{f.rule.replaceAll('_',' ')}: element {f.element}, {f.field.replaceAll('_',' ')} {f.ordinal}, XML line {f.xml_line}, column {f.xml_column}; decoded field line {f.decoded_line}</li>)}</ul>}</div>})}</details></>}
-   {ready&&lead&&usable&&<>
+   {ready&&lead&&usable&&!file&&<>
     <p>FOX has read your form. Choose Next to review it before generating APEX.</p>
     <button type="button" disabled={disabled||!onRefresh} onClick={()=>void adopt(j)}>Next</button>
    </>}
@@ -186,6 +186,9 @@ export default function HostedFormsPreparation({projectId,source,busy,unknownOut
  }
  const lead=primary??jobs[0];
  const history=lead?earlier.filter(j=>j.job_id!==lead.job_id):[];
+ const readyToReview=Boolean(primary&&focusId===primary.job_id&&!pendingId&&!readFailed&&
+  (primary.status==='PREPARED_DEVELOPMENT_REVIEW_REQUIRED'||primary.status==='PREPARED_REDACTED_REVIEW_REQUIRED'));
+ const [showPicker,setShowPicker]=useState(false);
  return <div className="fw-hosted-upload"><h3>Upload an Oracle Forms file (.fmb)</h3>
  <p>FOX keeps the original on the private server and prepares it for review. This step does not start AI processing or import an application.</p>
  {loading&&<p role="status">Checking preparation availability…</p>}{enabled===false&&<p className="fw-notice">Hosted Forms preparation is not enabled. Ask your operator, or use the redacted XML option below.</p>}{error&&<p className="fw-alert" role="alert">{error}</p>}
@@ -198,7 +201,7 @@ export default function HostedFormsPreparation({projectId,source,busy,unknownOut
   {history.map(j=>renderPreparation(j,false))}
  </details>}
  {localBusy&&<p role="status">{pendingId?'Uploading your file…':'Opening the prepared form…'}</p>}
- {enabled&&<>
+ {enabled&&readyToReview&&!showPicker?<button type="button" className="fw-text-button" disabled={disabled} onClick={()=>setShowPicker(true)}>Choose a different FMB</button>:enabled&&<>
   {!modes?.includes('development_preserve')&&<p className="fw-small">Source-preserving preparation is not advertised by this server. Prepared content may be masked.</p>}
   <div className="fw-fmb-drop" data-fox-fmb-drop
    onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect=selectionDisabled?'none':'copy';}}

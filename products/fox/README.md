@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Guided export (0.76.0):** Follow **Upload → Review and generate →
+Output**. Select **Prepare FMB** once. FOX checks progress automatically,
+then **Next** opens the review. After one acknowledgement and a confirmed
+generation request, Output opens automatically. Preparing SQL is optional.
+
 **Find saved work (0.75.0):** Search by project, team or selected
 filename, including a prepared form's original .fmb name. Filter by run
 history, open the project and choose **View saved output** when available.

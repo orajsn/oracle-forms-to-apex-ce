@@ -1,9 +1,9 @@
 {
-  "version": "0.75.0",
+  "version": "0.76.0",
   "released_on": "2026-12-21",
-  "title": "Find a project by its Forms filename",
+  "title": "Go from a Forms file to Output in three steps",
   "changes": [
-    "Search selected files, filter by run history and return to the same project list. See which runs used the selected files."
+    "Upload, review and generate, then open Output. FOX follows a confirmed generation request to its saved progress. Preparing conventional SQL stays a separate choice."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

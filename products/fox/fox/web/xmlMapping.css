@@ -1,6 +1,9 @@
 .xml-mapping { margin-bottom: 1rem; }
 .xml-mapping-run { border-top: 1px solid #d7dde3; padding: 1rem 0; overflow-wrap: anywhere; }
 .xml-mapping-download { display: inline-block; text-decoration: none; }
+.xml-mapping .fox-extra-downloads{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.xml-mapping .fox-extra-downloads a{display:inline-flex;align-items:center;padding:10px 12px;min-height:44px;border-radius:8px;max-width:100%;overflow-wrap:anywhere}
+.xml-mapping>button{margin-bottom:16px}
 .xml-mapping fieldset { min-width: 0; }
 @media (max-width: 600px) { .xml-mapping .fw-detail-heading { display: block; } .xml-mapping .fw-detail-heading button { margin-top: .5rem; } }
 

@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.76.0] - 2026-12-21
+
+### [improvement] Follow one guided path from FMB upload to Output
+
+Impact: Upload one form, review its dependencies, confirm the prototype
+scope once and follow the accepted request directly to Output.
+Change: Move strict mapping and its source requests into the alternative
+routes section. Keep the explicit SQL build separate. Offer a different
+FMB only as a secondary choice once the upload is ready for review.
+Delivery: Source only; no public cutover or target import.
+Verification: Built UI against an isolated real API, queue and XML mapper,
+SQLcl offline validation, simulated extraction and simulated SQL builder.
+The browser downloaded the matching files and reopened the saved result.
+Remaining: The fixture SQL is not installable. No new Oracle runtime,
+customer schema or business behavior is certified by this test.
+
 ## [0.75.0] - 2026-12-21
 
 ### [feature] Find saved projects by their original Forms filenames

@@ -54,6 +54,7 @@
 .fox-workbench .fw-summary span{color:#53684f;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .fox-workbench .fw-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 20px;padding-bottom:18px;border-bottom:1px solid var(--fw-border)}
 .fox-workbench .fw-steps button{display:flex;justify-content:flex-start;gap:9px;min-width:0;width:auto;padding:11px 9px;background:transparent;color:var(--fw-muted);font-size:13px;font-weight:500;border-color:transparent}
+.fox-workbench .fw-guided-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
 .fox-workbench .fw-steps button.is-current{background:var(--fw-primary);color:#fff}
 .fox-workbench .fw-steps button>span:not(.fw-step-number){margin:0;padding:0;background:transparent;color:inherit;border-radius:0;font-size:inherit}
 .fox-workbench .fw-step-number{display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;min-width:25px;height:25px;font-size:12px;background:transparent;color:inherit;padding:0;margin:0;flex-shrink:0}
