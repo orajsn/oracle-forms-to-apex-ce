@@ -230,6 +230,18 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.65.1] - 2026-12-21
+
+### [fix] Accept real APEX application IDs on the download card
+Impact: A valid large ID could hide the saved result after SQL preparation.
+Change: Validate application IDs independently of the 10,000-item limit.
+Verification: The nine-digit browser fixture passed. The isolated UI
+downloaded both conventional Oracle exports and the matching setup files.
+Both exact application SQL files imported under fresh IDs on APEX 26.1.6
+and passed 13 total authenticated query submissions. Existing synthetic
+query inputs were retained; no original business behavior is certified.
+Delivery: Source and isolated tests only. Public rollout is separate.
+
 ## [0.65.0] - 2026-12-21
 
 ### [feature] Prepare a conventional application SQL file from Output

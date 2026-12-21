@@ -21,6 +21,15 @@ original ZIP for mapping details, not as the App Builder SQL file.
    SQL export does not certify business behavior, target privileges or
    compatibility with every release. The displayed version is the origin.
 
+## Installed-file verification
+
+The isolated 0.65.1 UI was tested with copies of two authenticated saved
+runs. Both application downloads matched the respective SQLcl export and
+imported under unused IDs on APEX 26.1.6. The report and query tests
+covered duplicates, unmatched rows, empty results, filters and case handling.
+The target had the correct supporting objects. This is not a clean-schema
+installation test or a guarantee for other APEX versions.
+
 ## Operator contract
 
 By default no builder is enabled and existing ZIP delivery is unchanged.

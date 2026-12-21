@@ -1,6 +1,6 @@
 # FOX: Form to APEX
 
-**APEX SQL (0.65.0):** With the SQL builder configured, open Output and
+**APEX SQL (0.65.1):** With the SQL builder configured, open Output and
 choose **Prepare APEX SQL** once. Download the application SQL and matching
 setup scripts from the same run. [Setup and recovery](docs/apex-sql.md).
 

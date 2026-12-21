@@ -19,7 +19,7 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByRole('button',{name:'Prepare APEX SQL'}).waitFor();
  assert.equal(await page.getByRole('link',{name:'Download APEX SQL'}).count(),0);
- await page.evaluate(()=>{window.f.runs[0].apex_sql={state:'ready',app_id:123,sha256:'f'.repeat(64),sample:true,apex_version:'26.1.6'}});
+ await page.evaluate(()=>{window.f.runs[0].apex_sql={state:'ready',app_id:567891234,sha256:'f'.repeat(64),sample:true,apex_version:'26.1.6'}});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  const sql=page.getByRole('link',{name:'Download APEX SQL',exact:true});
  await sql.waitFor();

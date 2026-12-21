@@ -1,9 +1,9 @@
 {
-  "version": "0.65.0",
+  "version": "0.65.1",
   "released_on": "2026-12-21",
-  "title": "Prepare conventional APEX SQL from a saved run",
+  "title": "Download SQL for large APEX application IDs",
   "changes": [
-    "On configured servers, select Prepare APEX SQL to create an isolated build app and download its Oracle SQL export. Matching schema and sample scripts are separate."
+    "The output screen accepts full-size APEX application IDs when a conventional export is ready. Other count limits are unchanged."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",
