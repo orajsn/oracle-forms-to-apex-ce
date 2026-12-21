@@ -7,6 +7,42 @@ one bound text key and either zero filters or the recognized pair of
 non-null and equality filters. This is a **manual button adaptation**, not
 a claim of legacy keyboard, commit, validation or error equivalence.
 
+## Metadata request
+
+Instead of transcribing column lists, open the result's **Setup for preview**
+and locate the matching `fox-package/metadata-request-….sql` inside the ZIP.
+Only share the request with an authorized DBA. The ZIP itself can contain
+source. The [generic query](../fox/fox/query_metadata.sql) has bind
+placeholders; the generated request already binds the operation, table names
+and any explicit owners. FOX does not connect to the legacy database.
+
+1. Resolve both inputs and the work table in the Forms schema context. Use an
+   approved non-production metadata snapshot. Check the database, schema,
+   object names, views and synonyms. If the base name differs, visibility is
+   incomplete or the stage resolves differently, stop and review with the DBA.
+2. Review the single SELECT. Bind a non-sensitive uppercase snapshot alias
+   such as LAB_01 to fox_context and supply each requested owner exactly.
+   Save just the EVIDENCE column as plain UTF-8 (no BOM), one unwrapped line
+   per result, no headings, row counts or blank lines. Return it under the
+   filename in the request. Do not upload the SELECT itself.
+3. Attach this comment-only file to the prepared project. Generate again.
+   REVIEW_REQUIRED checks ownership without creating an executable action.
+   Check query-actions.json for resolved objects, column owners, capture time
+   and columns with virtual or default behavior. Keep the original receipt.
+4. Review keys, constraints, triggers, cross-session readers, pending edits,
+   failure semantics and external reports. For a shared requirement, use
+   SHARED_REQUIRED in place of REVIEW_REQUIRED on the first line. Only after
+   the owner explicitly approves an isolated synthetic test with atomic
+   replacement, no shared writes and no original commits, use
+   PRIVATE_TEST_CONFIRMED instead. Reattach under the same name and regenerate.
+   These labels record a decision, not proof of permission or equivalence.
+
+The format limits each role to 500 columns. It checks role order, ordinals,
+counts, names, common snapshot and operation, type compatibility and nulls.
+It is not a signature. A changed or stale schema requires a fresh extraction.
+Quoted identifiers, missing rows, unsupported types and ambiguous owners
+stay in preview. Never remove columns or change types to force approval.
+
 ## From preview to Run query
 
 1. Generate the package. The results screen names the two input tables, work

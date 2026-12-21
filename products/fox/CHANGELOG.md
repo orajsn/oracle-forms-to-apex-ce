@@ -217,6 +217,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.63.0] - 2026-12-21
+
+### [feature] Collect column metadata and separate the owner's staging decision
+Impact: A DBA can return a comment-only metadata file instead of retyping
+the three table declarations. The result names the exact request and
+distinguishes review pending from a requirement to share results.
+Change: Bind each row to the operation, snapshot, role, order, owner and
+object. Check type, nullability and projection ownership. Require explicit
+private test scope before generating a synthetic session action.
+Verification: Two real FMB packages passed SQLcl. A read-only Oracle query
+over a synthetic dictionary produced the exact attachment. The two review
+decisions kept the preview; approved private test scope generated an action
+and passed SQLcl validation. Paired builds now include the required query
+template and verifier timing dependency. Historical file lists remain intact.
+Remaining: Owner review is not an automated database attestation. No public
+cutover, original schema access, database install or business sign-off.
+
 ## [0.62.0] - 2026-12-21
 
 ### [feature] Bind Execute Query to exact originating fields and key rules

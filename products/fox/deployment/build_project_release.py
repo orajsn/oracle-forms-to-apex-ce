@@ -38,9 +38,10 @@ MAX_FILE = 8_000_000
 PUBLIC_PROFILE = "bundle/deployment/project-opaf-profile-v2.json"
 LEGACY_QA_CONTRACT_FILES = ('__init__.py','intake.py','native_source.py','project_conversion.py',
                             'native_qa_plan.py','project_qa_plan.py')
-QA_CONTRACT_FILES = LEGACY_QA_CONTRACT_FILES + ('native_verification.py',
+V2_QA_CONTRACT_FILES = LEGACY_QA_CONTRACT_FILES + ('native_verification.py',
                      'native_verification_policy.py','native_pipeline.py','opaf.py',
                      'project_verification.py')
+QA_CONTRACT_FILES = V2_QA_CONTRACT_FILES + ('provider_timing.py',)
 # Keep this independent archive admission projection equal to the preparer's
 # explicit pure closure. Historical recipes without its marker remain unchanged.
 LEGACY_APP_RENDERER_FILES = (
@@ -223,7 +224,11 @@ def validate_files(files):
     # closure, projected byte-for-byte from the caller-pinned source bundle.
     if b'COPY --chown=10001:10001 qa-contract /opt/forms2apex/converter/fox\n' in bundle['deployment/Containerfile.project-converter']:
         recipe = bundle['deployment/Containerfile.project-converter']
-        closure = QA_CONTRACT_FILES if b'# fox-qa-contract-closure-v2\n' in recipe else LEGACY_QA_CONTRACT_FILES
+        markers = [line for line in recipe.splitlines() if line.startswith(b'# fox-qa-contract-closure-')]
+        need(markers in ([],[b'# fox-qa-contract-closure-v2'],[b'# fox-qa-contract-closure-v3']),
+             'UNKNOWN_OR_AMBIGUOUS_QA_CLOSURE')
+        closure = (LEGACY_QA_CONTRACT_FILES if not markers else
+                   V2_QA_CONTRACT_FILES if markers[0].endswith(b'v2') else QA_CONTRACT_FILES)
         need(all('fox/fox/'+name in bundle for name in closure),'COMPLETE_QA_CONTRACT_SOURCE_REQUIRED')
         contexts.update({'build/converter/qa-contract/'+name:bundle['fox/fox/'+name] for name in closure})
     need({name: raw for name, raw in files.items() if name.startswith("build/")} == contexts,

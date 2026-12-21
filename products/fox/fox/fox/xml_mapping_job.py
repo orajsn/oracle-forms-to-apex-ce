@@ -211,6 +211,12 @@ def checked_output(c, root, run, *, interface_csv=False):
                 raise ValueError('Inconsistent query action evidence.')
             details['query_actions'].append(dict(preview=g['page_id'],page=page,filename=filename,
                 reason=ticket.get('reason'),tables=ticket['requirements']['tables']))
+            request = ticket['requirements']
+            if 'metadata_query' in request:
+                member = f'fox-package/metadata-request-{op[:20]}.sql'
+                if request['metadata_query']!=member or sha(files[member])!=request['metadata_query_sha256']:
+                    raise ValueError('Saved query definition request changed.')
+                details['query_actions'][-1]['request_file']=member
             if 'routing' in ticket:
                 route = ticket['routing']
                 origins = route['origins']

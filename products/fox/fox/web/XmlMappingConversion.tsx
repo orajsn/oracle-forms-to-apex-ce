@@ -70,9 +70,10 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
    </div>}
    {a.page!==null?<><strong>Run query {a.page} generated</strong>
     <p>Open Run query on the report. It joins two test tables and replaces your private results. Shared updates and keyboard events still need review.</p></>:<>
-    <strong>{a.reason==='MISSING_CONTRACT'?'To run the join, add table definitions':'Check the query definitions'}</strong>
-    <p>Ask the database owner for {a.tables.join(', ')}. No records needed. Confirm whether other users need to see the results.</p>
+    <strong>{a.reason==='MISSING_CONTRACT'?'To run the join, add table definitions':a.reason==='OWNER_REVIEW_REQUIRED'?'Columns match. Confirm who needs the results.':a.reason==='SHARED_STAGE_REQUIRED'?'Shared results need a different workflow':'Check the query definitions'}</strong>
+    {a.reason==='SHARED_STAGE_REQUIRED'?<p>Other users or reports need these rows. Keep the preview until shared behavior is implemented.</p>:a.reason==='OWNER_REVIEW_REQUIRED'?<p>The owner must review private replacement, pending edits and failure behavior. The snapshot alone does not approve the change.</p>:<p>Ask the database owner for {a.tables.join(', ')}. No records needed. Confirm whether other users need to see the results.</p>}
     <details><summary>Setup for preview {a.preview}</summary>
+     {a.request_file&&<p>Give the DBA only <code style={{overflowWrap:'anywhere'}}>{a.request_file}</code> from the ZIP. Return its metadata output, not the query or the full package.</p>}
      <p>See query-actions.json in the package. Attach <code>{a.filename}</code> with its header and column definitions, then generate again. Status: {a.reason?.replaceAll('_',' ').toLowerCase()}.</p>
     </details></>}
   </section>)}

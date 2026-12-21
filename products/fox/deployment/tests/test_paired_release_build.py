@@ -29,6 +29,23 @@ p = module("prepare_project_release")
 r = module("build_project_release")
 
 
+def test_metadata_request_is_paired_with_reader_only(tmp_path):
+    paths=set(p.PROFILE_FILES) | set(p.QA_FILES) | {
+        'fox/fox/release.json','fox/fox/native/FoxPllExtract.java',
+        'qa/operator/hosted_service.py','fox/fox/forms_query_metadata.py','fox/fox/other.sql'}
+    for name in paths:
+        path=tmp_path/name
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_bytes(b'synthetic')
+    with pytest.raises(FileNotFoundError):
+        p.source_files(tmp_path)
+    template='fox/fox/query_metadata.sql'
+    (tmp_path/template).write_bytes((HERE.parent/template).read_bytes())
+    bundle=p.source_files(tmp_path)
+    assert bundle[template]==(HERE.parent/template).read_bytes()
+    assert 'fox/fox/other.sql' not in bundle
+
+
 def renderer_inputs():
     dependency = p.defusedxml_payload(Path(defusedxml.__file__).resolve().parent.parent)
     source = HERE.parent / 'converter'
@@ -541,13 +558,14 @@ print('EXACT_PROJECT_HANDOFF_IMPORTS_NO_FRONTEND')
     assert result.stdout.strip()==b'EXACT_PROJECT_HANDOFF_IMPORTS_NO_FRONTEND'
 
 
-def test_retained_six_module_archive_remains_readable_not_upgraded(tmp_path):
+@pytest.mark.parametrize('v2',[False,True])
+def test_retained_module_archive_remains_readable_not_upgraded(tmp_path,v2):
     output,result=prepared(tmp_path)
     files,_=r.load_archive((output/'paired-source.tar').read_bytes(),result['archive_sha256'])
     recipe='bundle/deployment/Containerfile.project-converter'
-    files[recipe]=files[recipe].replace(b'# fox-qa-contract-closure-v2\n',b'')
+    files[recipe]=files[recipe].replace(b'# fox-qa-contract-closure-v3\n',b'# fox-qa-contract-closure-v2\n' if v2 else b'')
     files['build/converter/Containerfile']=files[recipe]
-    for name in set(p.QA_CONTRACT_FILES)-set(r.LEGACY_QA_CONTRACT_FILES):
+    for name in set(p.QA_CONTRACT_FILES)-set(r.V2_QA_CONTRACT_FILES if v2 else r.LEGACY_QA_CONTRACT_FILES):
         del files['build/converter/qa-contract/'+name]
     inventory=json.loads(files['source-inventory.json'])
     inventory['files']['deployment/Containerfile.project-converter']=r.digest(files[recipe])
@@ -556,7 +574,8 @@ def test_retained_six_module_archive_remains_readable_not_upgraded(tmp_path):
     manifest['source_bundle_sha256']=r.digest(files['source-inventory.json'])
     files['manifest.json']=r.canonical(manifest)
     checked,_=r.validate_files(reseal(files))
-    assert not any('qa-contract/native_verification.py' in name for name in checked)
+    assert ('build/converter/qa-contract/native_verification.py' in checked) is v2
+    assert 'build/converter/qa-contract/provider_timing.py' not in checked
 
 
 def test_retained_original_archive_still_validates_without_new_projection():

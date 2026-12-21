@@ -4,6 +4,21 @@ These revisions apply only to independently pinned deployment tools outside the
 measured application bundle. They do not rename or replace a FOX application
 release, image, installation or historical inspection.
 
+## [application 0.63.0] - 2026-12-21
+
+### [fix] Carry the query dictionary template alongside its reader
+
+A paired application build with the metadata reader requires its single SQL
+template. No other SQL files are admitted by this change. Older source trees
+without the reader keep the existing selection. This is a bundled application
+change, not a new deployment-controller pin or a live cutover.
+
+### [fix] Include the verifier's provider timing dependency
+
+The new v3 converter recipe includes provider_timing.py. The v2 and legacy
+readers retain their exact earlier file sets, without claiming their imports
+are complete. Reject unknown or combined closure markers.
+
 ## [0.2.5] - 2026-11-16
 
 ### [maintenance] Bind deployment to the corrected 0.25.1 startup closure

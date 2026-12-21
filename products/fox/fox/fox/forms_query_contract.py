@@ -80,7 +80,12 @@ def resolve(op, query, supporting, visible):
     need = requirement(op,query)
     found = [raw for row,raw in supporting if row['name'].casefold()==need['filename']]
     require(len(found)==1,'MISSING_CONTRACT')
-    tables = declarations(found[0],op,query['staging_table'])
+    snapshot = None
+    if found[0].startswith(b'-- FOX-META-1 '):
+        from .forms_query_metadata import read_snapshot
+        tables,snapshot = read_snapshot(found[0],need)
+    else:
+        tables = declarations(found[0],op,query['staging_table'])
     require(set(tables)==set(need['tables']),'TABLE_SET')
     require(all(len(tables[t])<=500 for t in tables),'TABLE_WIDTH')
     stage = tables[query['staging_table']]
@@ -106,4 +111,4 @@ def resolve(op, query, supporting, visible):
     for field in visible:
         require(stage[field['source_column']]['type'].split('(')[0]==field['data_type'],'REPORT_TYPE')
     return dict(schema_sha256=_sha(found[0]),left=left,right=right,owners=roles,tables=tables,
-                policy='session_private_replace',key_type=key_type)
+                snapshot=snapshot,policy='session_private_replace',key_type=key_type)

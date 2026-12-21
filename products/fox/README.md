@@ -1,5 +1,9 @@
 # FOX: Form to APEX
 
+**Query metadata request (0.63.0):** The package includes a read-only
+request for your DBA. Attach the returned column metadata to check the
+join without sending records. [Collect and review definitions](docs/query-actions.md#metadata-request).
+
 **Query origin and key rules (0.62.0):** Run query offers the exact fields
 that share the routine. A separate handler on the key field stays separate.
 The preview and private action both check Forms input limits. See

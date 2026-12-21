@@ -4,6 +4,7 @@ import re
 from forms2apex.native_buffer import _expand_groups
 from .forms_manifest_filter import _canonical, _sha
 from .forms_query_contract import ContractError, require, requirement, resolve
+from .forms_query_metadata import request
 from .forms_query_origin import key_expression, key_checks, selector
 
 MEMBER = 'fox-package/query-actions.json'
@@ -140,7 +141,20 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
                   whole_trigger_converted=False,original_reads=False,original_writes=False,
                   original_commits=False,automatic_keyboard_dispatch=False)
     try:
+        ask = request(ticket['requirements'])
+        member = f'fox-package/metadata-request-{op[:20]}.sql'
+        files[member] = ask
+        ticket['requirements'].update(metadata_query=member,metadata_query_sha256=_sha(ask))
         proof = resolve(op,q,supporting,fields)
+        if proof['snapshot'] is not None:
+            snapshot = proof['snapshot']
+            ticket.update(snapshot=snapshot,schema_sha256=proof['schema_sha256'],
+                          projected_owners=proof['owners'])
+            require(snapshot['decision']!='SHARED_REQUIRED','SHARED_STAGE_REQUIRED')
+            require(snapshot['decision']=='PRIVATE_TEST_CONFIRMED','OWNER_REVIEW_REQUIRED')
+            require(not any(c['table']==q['staging_table'] and c['review']=='virtual'
+                            and c['column'] in ticket['requirements']['target_columns']
+                            for c in snapshot['review_columns']),'VIRTUAL_TARGET')
         page = next((p for p in range(9200,9300) if p not in occupied),None)
         require(page is not None,'PAGE_CAPACITY')
         suffix = _sha(_canonical([op,proof['schema_sha256']]))[:20].upper()

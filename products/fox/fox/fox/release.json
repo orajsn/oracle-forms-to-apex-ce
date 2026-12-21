@@ -1,9 +1,9 @@
 {
-  "version": "0.62.0",
+  "version": "0.63.0",
   "released_on": "2026-12-21",
-  "title": "Match query fields and enforce the Forms key limit",
+  "title": "Collect query column definitions without business records",
   "changes": [
-    "Run query checks which original field invoked the shared routine. Key limits and explicit letter case apply to synthetic queries. Separate key handlers and transaction logic still need review."
+    "FOX includes a metadata-only request for each repeated query. Attach the reviewed result to resolve columns. A shared table requirement keeps the original action open."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

@@ -45,7 +45,7 @@ MAX_TOTAL = 80_000_000
 QA_CONTRACT_FILES = ('__init__.py','intake.py','native_source.py','project_conversion.py',
                      'native_qa_plan.py','project_qa_plan.py','native_verification.py',
                      'native_verification_policy.py','native_pipeline.py','opaf.py',
-                     'project_verification.py')
+                     'project_verification.py','provider_timing.py')
 LEGACY_APP_RENDERER_FILES = (
     'forms2apex/__init__.py', 'forms2apex/native_blueprint.py', 'forms2apex/native.py',
     'forms2apex/native_contract.py', 'forms2apex/native_project.py', 'forms2apex/native_schema.py',
@@ -145,6 +145,8 @@ def source_files(root):
             need(not path.is_symlink(), "LINKED_RUNTIME_SOURCE_FORBIDDEN")
             if path.is_file() and path.suffix == ".py":
                 names.add(path.relative_to(root).as_posix())
+    if "fox/fox/forms_query_metadata.py" in names:
+        names.add("fox/fox/query_metadata.sql")
     names.add("fox/fox/native/FoxPllExtract.java")
     for name in ("qa/__init__.py", "qa/operator/__init__.py"):
         if (root / name).exists():
@@ -268,7 +270,7 @@ RUN python -B -c "import fox.project_conversion,fox.native_project_pipeline,fox.
 USER root
 RUN python3.11 -I -B -c "import pathlib,shutil; p=pathlib.Path('/opt/forms2apex/converter/forms2apex'); assert p.is_dir() and not p.is_symlink() and p.resolve()==p; shutil.rmtree(p)"
 COPY --chown=10001:10001 converter /opt/forms2apex/converter
-# fox-qa-contract-closure-v2
+# fox-qa-contract-closure-v3
 COPY --chown=10001:10001 qa-contract /opt/forms2apex/converter/fox
 USER 10001
 RUN python3.11 -B -c "import importlib.metadata as m; import forms2apex.project_workflow,fox_source_contract.project_conversion,defusedxml.ElementTree; from fox.project_qa_plan import derive_project_qa_plan,derive_project_qa_profile; from fox.native_verification import ORDS; from fox.native_verification_policy import BoundVerificationPolicy,validate_allocation_receipt; from fox.project_verification import _validate_clean; assert {{n:m.version(n) for n in ('oci','fastmcp','defusedxml')}}=={{'oci':'2.188.0','fastmcp':'3.4.4','defusedxml':'0.7.1'}}"

@@ -20,7 +20,7 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.getByText('2 repeated query actions share one read-only preview').waitFor();
  await page.getByText(/4 of 9 projected columns/).waitFor();
  assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),1);
- await page.evaluate(()=>{window.f.runs[0].query_actions=[{preview:9100,page:null,filename:'fox-query-1234567890abcdef1234.sql',tables:['ORDERS','ORDER_LINES','STAGE'],reason:'MISSING_CONTRACT',routing:{maximum:16,semantics:'UNRESOLVED',case:'UPPER',key_in_group:false,key_other_handler:true,other_handlers:3}}];});
+ await page.evaluate(()=>{window.f.runs[0].query_actions=[{preview:9100,page:null,filename:'fox-query-1234567890abcdef1234.sql',request_file:'fox-package/metadata-request-1234567890abcdef1234.sql',tables:['ORDERS','ORDER_LINES','STAGE'],reason:'MISSING_CONTRACT',routing:{maximum:16,semantics:'UNRESOLVED',case:'UPPER',key_in_group:false,key_other_handler:true,other_handlers:3}}];});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByText('To run the join, add table definitions').waitFor();
  await page.getByText('Query key: ORDER_NO').waitFor();
@@ -30,7 +30,13 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.getByText('Setup for preview 9100').click();
  await page.getByText('fox-query-1234567890abcdef1234.sql').waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await page.getByText('fox-package/metadata-request-1234567890abcdef1234.sql').waitFor();
  await page.screenshot({path:path.join(output,'query-needs-schema.png'),fullPage:true});
+ for(const [reason,label] of [['OWNER_REVIEW_REQUIRED','Columns match. Confirm who needs the results.'],['SHARED_STAGE_REQUIRED','Shared results need a different workflow']]){
+  await page.evaluate(reason=>{window.f.runs[0].query_actions[0].reason=reason;},reason);
+  await page.getByRole('button',{name:'Refresh mapping status'}).click();
+  await page.getByText(label).waitFor();
+ }
  await page.evaluate(()=>Object.assign(window.f.runs[0].query_actions[0],{page:9200,reason:null}));
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByText('Run query 9200 generated').waitFor();
