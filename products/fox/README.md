@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Single-file upload (0.67.0):** Drop one FMB or use **Choose file**.
+Replace or clear the selection before **Prepare FMB**. If the connection
+breaks, choose **Check preparation status** instead of uploading again.
+When ready, choose **Next** to review the form. No APEX import is triggered.
+
 **Query spacing (0.66.1):** FOX keeps additional source-field choices
 when only whitespace between tokens differs. [Matching rules](docs/query-actions.md#whitespace-only-variants).
 

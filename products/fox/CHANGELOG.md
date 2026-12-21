@@ -239,6 +239,19 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.67.0] - 2026-12-21
+
+### [improvement] Choose or drop one FMB and correct it before upload
+
+Impact: Users can see, replace or clear their selection before sending it.
+Change: Reject empty, wrong-type, oversize and multiple files locally. Clear
+the prior selection after invalid drops. After an interrupted upload, check
+the exact request before clearing it so it is not offered for resubmission.
+Delivery: Source only. No hosted upgrade or change to the SQL builder.
+Verification: TypeScript, production build and Chromium against simulated
+preparation responses, including keyboard, narrow screen and interruption.
+Remaining: Not a live Forms extraction, customer import or acceptance test.
+
 ## [0.66.1] - 2026-12-21
 
 ### [improvement] Include query fields that differ only in token spacing

@@ -9,6 +9,11 @@ import path from 'node:path';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const enabled=process.env.FOX_UI_BROWSER==='1';
 const hash='a'.repeat(64), adoptedHash='b'.repeat(64);
+// Drag events must carry real browser File objects, not a mocked files property.
+async function dropFiles(page,files){
+ const transfer=await page.evaluateHandle(specs=>{const data=new DataTransfer();for(const {name,size=24} of specs)data.items.add(new File([new Uint8Array(size)],name,{type:'application/octet-stream'}));return data;},files);
+ try{await page.locator('[data-fox-fmb-drop]').dispatchEvent('drop',{dataTransfer:transfer});}finally{await transfer.dispose();}
+}
 test('single FMB: bounded read-only polling, once-only adoption and safe recovery',{skip:!enabled,timeout:90000},async()=>{
  const modules=path.resolve(process.env.FOX_TEST_NODE_MODULES);
  const runtime=createRequire(path.join(modules,'../package.json'));
@@ -24,7 +29,7 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
  async function scenario(name,run){
   const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
   const page=await context.newPage(),errors=[],calls=[];
-  let state='QUEUED',id='',getFailure=false,uncertain=false,stale=false,malformed=false,adoptionReject=false;
+  let state='QUEUED',id='',getFailure=false,uncertain=false,stale=false,malformed=false,adoptionReject=false,uploadGate=null,releaseUpload=()=>{};
   const reviews=Object.fromEntries(['overridden','all','effective'].map(v=>[v,{finding_count:0,findings:[],findings_truncated:false}]));
   const makeJob=()=>({job_id:id,name:'synthetic.fmb',status:state,preparation_mode:'development_preserve',credential_review:reviews,source_set_sha256:stale?'c'.repeat(64):hash,selected_source_set_id:null,model_submission_allowed:false,business_accepted:false});
   page.on('pageerror',e=>errors.push(e.message));
@@ -38,6 +43,7 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
    if(req.method()==='POST'&&url.pathname.endsWith('/adopt'))return adoptionReject?json({detail:'Source version changed; refresh first.'},409):json({adopted:true,already_adopted:false,source_hash:adoptedHash,selected_source_set_id:'ss-synthetic',processing_approved:false});
    if(req.method()==='POST'){
     id=req.postData().match(/name="request_id"\r\n\r\n([^\r]+)/)?.[1];assert.ok(id,'request identity retained');
+    if(uploadGate)await uploadGate;
     return uncertain?route.abort('connectionfailed'):json(makeJob(),202);
    }
    if(getFailure)return json({detail:'Synthetic status service unavailable.'},503);
@@ -47,7 +53,7 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
   try{
    await page.goto('http://localhost/');await page.addStyleTag({content:css});await page.addScriptTag({content:js});
    await page.getByLabel('Forms FMB file').waitFor();
-   const h={page,calls,postCount:()=>calls.filter(c=>c.method==='POST').length,getCount:()=>calls.filter(c=>c.method==='GET').length,set:values=>{if('state'in values)state=values.state;if('getFailure'in values)getFailure=values.getFailure;if('uncertain'in values)uncertain=values.uncertain;if('stale'in values)stale=values.stale;if('malformed'in values)malformed=values.malformed;if('adoptionReject'in values)adoptionReject=values.adoptionReject;},upload:async()=>{await page.getByLabel('Forms FMB file').setInputFiles({name:'synthetic.fmb',mimeType:'application/octet-stream',buffer:Buffer.from('SYNTHETIC_NOT_ORACLE_BINARY')});await page.getByRole('button',{name:'Prepare FMB',exact:true}).click();}};
+   const h={page,calls,holdUpload:()=>{uploadGate=new Promise(resolve=>{releaseUpload=resolve;});},releaseUpload:()=>releaseUpload(),postCount:()=>calls.filter(c=>c.method==='POST').length,getCount:()=>calls.filter(c=>c.method==='GET').length,set:values=>{if('state'in values)state=values.state;if('getFailure'in values)getFailure=values.getFailure;if('uncertain'in values)uncertain=values.uncertain;if('stale'in values)stale=values.stale;if('malformed'in values)malformed=values.malformed;if('adoptionReject'in values)adoptionReject=values.adoptionReject;},upload:async()=>{await page.getByLabel('Forms FMB file').setInputFiles({name:'synthetic.fmb',mimeType:'application/octet-stream',buffer:Buffer.from('SYNTHETIC_NOT_ORACLE_BINARY')});await page.getByRole('button',{name:'Prepare FMB',exact:true}).click();}};
    await run(h);
    assert.deepEqual(errors,[]);
    assert.equal(calls.some(c=>c.method!=='GET'&&c.method!=='POST'),false);
@@ -55,16 +61,18 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
    await page.screenshot({path:path.join(out,`${name}.png`),fullPage:true});
    receipts.push({name,passed:true,scope:'modeled-browser-real-component',calls,page_errors:errors});
   }catch(e){await page.screenshot({path:path.join(out,`${name}-failure.png`),fullPage:true}).catch(()=>{});receipts.push({name,passed:false,error:String(e.stack??e),calls,page_errors:errors});throw e;}
-  finally{await context.close();await writeFile(path.join(out,'receipts.json'),JSON.stringify(receipts,null,2));}
+  finally{releaseUpload();await context.close();await writeFile(path.join(out,'receipts.json'),JSON.stringify(receipts,null,2));}
  }
  try{
   await scenario('happy-poll-next-convert',async h=>{
    const {page}=h;
    assert.equal(await page.getByRole('combobox').count(),0,'no preparation mode dropdown');
+   assert.equal(await page.getByRole('button',{name:'Prepare an FMB',exact:true}).count(),0,'no redundant action on the upload step');
+   assert.equal(await page.getByText('No saved version to select').count(),0,'no empty version picker on the upload step');
    assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
    await page.getByLabel('Forms FMB file').setInputFiles({name:'empty.fmb',mimeType:'application/octet-stream',buffer:Buffer.alloc(0)});
-   await page.getByRole('button',{name:'Prepare FMB',exact:true}).click();
    await page.getByRole('alert').filter({hasText:'non-empty .fmb'}).waitFor();assert.equal(h.postCount(),0);
+   assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true,'empty input is rejected before submission');
    await h.upload();await page.getByText('Queued for preparation',{exact:false}).waitFor();
    assert.equal(h.postCount(),1);
    const gets=h.getCount();
@@ -86,6 +94,53 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
    const previousPosts=h.postCount();await page.clock.runFor(16000);assert.equal(h.postCount(),previousPosts);
    await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   });
+  await scenario('picker-replace-clear-keyboard',async h=>{
+   const {page}=h,input=page.getByLabel('Forms FMB file'),prepare=page.getByRole('button',{name:'Prepare FMB',exact:true});
+   await input.focus();assert.equal(await input.evaluate(el=>el===document.activeElement),true,'picker is keyboard focusable');
+   const chooser=page.waitForEvent('filechooser');await page.keyboard.press('Enter');
+   await (await chooser).setFiles({name:'FIRST.FMB',mimeType:'application/octet-stream',buffer:Buffer.from('FIRST_SYNTHETIC')});
+   assert.equal(await prepare.isEnabled(),true,'uppercase extension accepted');assert.equal(h.postCount(),0,'picker selection does not upload');
+   await input.setInputFiles({name:'replacement.fmb',mimeType:'application/octet-stream',buffer:Buffer.from('REPLACEMENT_SYNTHETIC')});
+   assert.equal(h.postCount(),0,'replacement remains local');
+   await page.getByText('replacement.fmb',{exact:true}).waitFor();
+   await page.screenshot({path:path.join(out,'selected-desktop.png'),fullPage:true});
+   await page.getByRole('button',{name:'Clear file',exact:true}).click();assert.equal(await prepare.isDisabled(),true);
+   assert.equal(h.postCount(),0,'clear never posts');
+   await input.setInputFiles({name:'wrong.xml',mimeType:'text/xml',buffer:Buffer.from('<not-a-form/>')});
+   await page.getByRole('alert').waitFor();assert.equal(await prepare.isDisabled(),true);
+   await input.setInputFiles({name:'final.FMB',mimeType:'application/octet-stream',buffer:Buffer.from('FINAL_SYNTHETIC')});
+   assert.equal(await prepare.isEnabled(),true);assert.equal(await page.getByRole('alert').count(),0,'valid replacement clears input error');
+   await prepare.focus();await page.keyboard.press('Enter');await page.getByText('Queued for preparation',{exact:false}).waitFor();
+   assert.equal(h.postCount(),1);assert.match(h.calls.find(c=>c.method==='POST').body,/filename="final.FMB"/);
+   assert.doesNotMatch(h.calls.find(c=>c.method==='POST').body,/FIRST_SYNTHETIC|REPLACEMENT_SYNTHETIC/,'cleared files never leak into upload');
+  });
+  await scenario('drop-validation-narrow',async h=>{
+   const {page}=h,prepare=page.getByRole('button',{name:'Prepare FMB',exact:true});
+   await page.setViewportSize({width:390,height:844});
+   for(const files of [[{name:'wrong.xml'}],[{name:'empty.fmb',size:0}],[{name:'huge.fmb',size:20971521}],[{name:'one.fmb'},{name:'two.fmb'}],[]]){
+    await dropFiles(page,[{name:'previous.fmb'}]);assert.equal(await prepare.isEnabled(),true);
+    await dropFiles(page,files);await page.getByRole('alert').waitFor();
+    assert.equal(await prepare.isDisabled(),true,'invalid drop clears previous valid selection');assert.equal(h.postCount(),0);
+   }
+   await dropFiles(page,[{name:'mobile.FMB'}]);assert.equal(await prepare.isEnabled(),true);
+   assert.equal(h.postCount(),0,'drop does not start upload');
+   await page.getByText('mobile.FMB',{exact:true}).waitFor();
+   await page.screenshot({path:path.join(out,'selected-mobile.png'),fullPage:true});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'upload controls fit narrow screen');
+   await prepare.click();await page.getByText('Queued for preparation',{exact:false}).waitFor();
+   assert.equal(h.postCount(),1);assert.match(h.calls.find(c=>c.method==='POST').body,/filename="mobile.FMB"/);
+  });
+  await scenario('in-flight-upload-fences-selection',async h=>{
+   const {page}=h;h.holdUpload();
+   const sent=page.waitForRequest(req=>req.method()==='POST');await h.upload();await sent;
+   assert.equal(await page.getByLabel('Forms FMB file').isDisabled(),true);
+   assert.equal(await page.getByRole('button',{name:'Clear file',exact:true}).isDisabled(),true);
+   assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
+   await dropFiles(page,[{name:'must-not-replace.fmb'}]);assert.equal(h.postCount(),1);
+   h.releaseUpload();await page.getByText('Queued for preparation',{exact:false}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true,'ignored busy drop does not become a second upload');
+   assert.equal(h.postCount(),1);
+  });
   await scenario('poll-budget',async h=>{
    await h.upload();await h.page.getByText('Queued for preparation',{exact:false}).waitFor();
    const before=h.getCount();
@@ -96,8 +151,14 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
   await scenario('unknown-upload',async h=>{
    h.set({uncertain:true});await h.upload();await h.page.getByText(/Upload outcome unknown/).waitFor();assert.equal(h.postCount(),1);
    assert.equal(await h.page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
+   assert.equal(await h.page.getByLabel('Forms FMB file').isDisabled(),true,'unknown upload fences picker');
+   await dropFiles(h.page,[{name:'must-not-upload.fmb'}]);
+   assert.equal(await h.page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true,'unknown upload fences drop');
+   assert.equal(h.postCount(),1,'drop during uncertain outcome never replays mutation');
    await h.page.getByRole('button',{name:'Check preparation status',exact:true}).click();await h.page.getByText('Queued for preparation',{exact:false}).waitFor();
    assert.equal(h.postCount(),1,'reconciliation never reuploads');
+   await h.page.getByRole('button',{name:'Clear file',exact:true}).waitFor({state:'detached'});
+   assert.equal(await h.page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true,'reconciled file is not offered for duplicate upload');
   });
   await scenario('stale-source',async h=>{
    h.set({state:'PREPARED_DEVELOPMENT_REVIEW_REQUIRED',stale:true});await h.upload();

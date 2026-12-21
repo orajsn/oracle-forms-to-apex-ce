@@ -48,7 +48,7 @@ test('hosted FMB real local HTTP/browser journey',{skip:process.env.FOX_HOSTED_B
   const input=page.getByLabel('Forms FMB file');await input.waitFor();
   assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
   await input.setInputFiles({name:'empty.fmb',mimeType:'application/octet-stream',buffer:Buffer.alloc(0)});
-  await page.getByRole('button',{name:'Prepare FMB',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
   await page.getByRole('alert').filter({hasText:'non-empty .fmb'}).waitFor();
   assert.equal(requests.filter(r=>r.method==='POST'&&r.path.endsWith('/native-preparations')).length,0);
   const fixture=Buffer.from('SYNTHETIC_NOT_A_REAL_ORACLE_BINARY');
