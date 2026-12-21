@@ -21,7 +21,7 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
  const {chromium}=runtime('playwright'),{build}=dependencies('esbuild');
  const out=path.resolve(process.env.FOX_TEST_EVIDENCE_DIR);
  await mkdir(out,{recursive:false});
- const entry=`import React,{useState} from 'react';import{createRoot}from'react-dom/client';import Workbench from './web/ProjectWorkbench';import './web/style.css';function Harness(){const[source,setSource]=useState({project_id:'synthetic-p',source_hash:'${hash}',selected_source_set_id:null});return <Workbench exportOnly={true} project={{id:'synthetic-p',name:'Single FMB synthetic QA',customer:'Isolated QA'}} source={source} plan={null} runs={[]} capabilities={{}} processingNotice="" onRefresh={async()=>{window.refreshCount=(window.refreshCount??0)+1;if(window.refreshFails)return{status:'unconfirmed'};setSource({project_id:'synthetic-p',source_hash:window.refreshMismatch?'${hash}':'${adoptedHash}',selected_source_set_id:'ss-synthetic'});return{status:'confirmed',safe_to_continue:true,refreshed_binding:{project_id:'synthetic-p',source_hash:window.refreshMismatch?'${hash}':'${adoptedHash}',selected_source_set_id:'ss-synthetic'}};}}/>;}createRoot(document.getElementById('root')).render(<Harness/>);`;
+ const entry=`import React,{useState} from 'react';import{createRoot}from'react-dom/client';import Workbench from './web/ProjectWorkbench';import './web/style.css';function Harness(){const[source,setSource]=useState({project_id:'synthetic-p',source_hash:'${hash}',selected_source_set_id:null});return <Workbench exportOnly={true} project={{id:'synthetic-p',name:'Single FMB synthetic QA',customer:'Isolated QA'}} source={source} plan={null} runs={[]} capabilities={{upload:{enabled:true}}} processingNotice="" onUpload={async(files,mode,context)=>{window.sent=(window.sent||[]).concat({names:files.map(f=>f.name),mode,source:context.source_hash});const refreshed_binding={...source,source_hash:'${'e'.repeat(64)}',selected_source_set_id:'ss-${'f'.repeat(32)}'};setSource(refreshed_binding);return {status:'confirmed',refreshed_binding};}} onRefresh={async()=>{window.refreshCount=(window.refreshCount??0)+1;if(window.refreshFails)return{status:'unconfirmed'};setSource({project_id:'synthetic-p',source_hash:window.refreshMismatch?'${hash}':'${adoptedHash}',selected_source_set_id:'ss-${'d'.repeat(32)}'});return{status:'confirmed',safe_to_continue:true,refreshed_binding:{project_id:'synthetic-p',source_hash:window.refreshMismatch?'${hash}':'${adoptedHash}',selected_source_set_id:'ss-${'d'.repeat(32)}'}};}}/>;}createRoot(document.getElementById('root')).render(<Harness/>);`;
  const built=await build({stdin:{contents:entry,resolveDir:root,loader:'tsx'},nodePaths:[modules,path.resolve(process.env.FOX_UI_NODE_MODULES??modules)],bundle:true,write:false,outfile:'preview.js',format:'iife',platform:'browser',logLevel:'silent'});
  const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text,css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;
  const browser=await chromium.launch({channel:'msedge',headless:true});
@@ -38,9 +38,17 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
    const req=route.request(),url=new URL(req.url());
    if(url.href==='http://localhost/')return route.fulfill({contentType:'text/html',body:'<div id="root"></div>'});
    calls.push({method:req.method(),path:url.pathname,...(req.method()==='POST'?{body:req.postData()}: {})});
+   if(url.pathname==='/api/projects/synthetic-p/xml-mapping'&&req.method()==='GET'){
+    const revised=await page.evaluate(()=>Boolean(window.sent));
+    const source_hash=revised?'e'.repeat(64):adoptedHash,source_binding='1'.repeat(64);
+    const form_review={source_hash,source_binding,total:1,modules:[{file:'order.xml',name:'ORDERS',kind:'FormModule',blocks:1,items:3,triggers:1,reference_count:1,
+      references:[{kind:'library',name:'PRICES',block:null,item:null,event:null,status:revised?'present':'not_supplied'}]}]};
+    return route.fulfill({json:{project_id:'synthetic-p',source_hash,selected_source_set_id:'ss-'+(revised?'f':'d').repeat(32),
+      source_binding,catalog_sha256:'2'.repeat(64),available:true,reason:null,source_count:revised?2:1,code_unit_count:1,scope_notice:'Synthetic fixture',runs:[],form_review}});
+   }
    if(!url.pathname.startsWith('/api/projects/synthetic-p/native-preparations'))return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({detail:'Unconfigured synthetic route'})});
    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
-   if(req.method()==='POST'&&url.pathname.endsWith('/adopt'))return adoptionReject?json({detail:'Source version changed; refresh first.'},409):json({adopted:true,already_adopted:false,source_hash:adoptedHash,selected_source_set_id:'ss-synthetic',processing_approved:false});
+   if(req.method()==='POST'&&url.pathname.endsWith('/adopt'))return adoptionReject?json({detail:'Source version changed; refresh first.'},409):json({adopted:true,already_adopted:false,source_hash:adoptedHash,selected_source_set_id:'ss-'+'d'.repeat(32),processing_approved:false});
    if(req.method()==='POST'){
     id=req.postData().match(/name="request_id"\r\n\r\n([^\r]+)/)?.[1];assert.ok(id,'request identity retained');
     if(uploadGate)await uploadGate;
@@ -93,6 +101,35 @@ test('single FMB: bounded read-only polling, once-only adoption and safe recover
    assert.equal(h.postCount(),2,'returning to preparation never replays adoption');
    const previousPosts=h.postCount();await page.clock.runFor(16000);assert.equal(h.postCount(),previousPosts);
    await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  });
+  await scenario('attach-and-reassess',async h=>{
+   const {page}=h;
+   h.set({state:'PREPARED_DEVELOPMENT_REVIEW_REQUIRED'});
+   await h.upload();
+   await page.getByRole('button',{name:'Next',exact:true}).click();
+   const panel=page.getByRole('region',{name:'Form review'});
+   await panel.locator('summary').click();
+   await panel.getByText(/No matching source/).waitFor();
+   const consent=page.getByRole('checkbox').first();
+   await consent.check();
+   await panel.getByRole('button',{name:'Add supporting files'}).click();
+   await page.setViewportSize({width:390,height:844});
+   const picker=page.getByLabel('Choose supporting files');
+   await picker.setInputFiles({name:'bad.fmb',mimeType:'application/octet-stream',buffer:Buffer.from('SYNTHETIC')});
+   const send=page.getByRole('button',{name:'Upload and review'});
+   assert.equal(await send.isDisabled(),true);
+   await picker.setInputFiles({name:'PRICES.pld',mimeType:'text/plain',buffer:Buffer.from('PROCEDURE price IS BEGIN NULL; END;')});
+   assert.equal(await send.isEnabled(),true);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+   await page.screenshot({path:path.join(out,'supporting-mobile.png'),fullPage:true});
+   await send.evaluate(b=>{b.click();b.click();});
+   await panel.locator('summary').click();
+   await panel.getByText(/matching source was supplied/i).waitFor();
+   assert.doesNotMatch(await panel.innerText(),/No matching source/);
+   assert.equal(await consent.isChecked(),false);
+   assert.equal(await page.getByRole('button',{name:'Generate APEX package'}).isDisabled(),true);
+   assert.deepEqual(await page.evaluate(()=>window.sent),[{names:['PRICES.pld'],mode:'direct',source:adoptedHash}]);
+   assert.equal(h.postCount(),2,'no extra preparation or conversion');
   });
   await scenario('picker-replace-clear-keyboard',async h=>{
    const {page}=h,input=page.getByLabel('Forms FMB file'),prepare=page.getByRole('button',{name:'Prepare FMB',exact:true});

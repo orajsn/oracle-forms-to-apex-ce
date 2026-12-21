@@ -308,7 +308,8 @@ function App(){
   if(!setProjectUncertain(pid,pending)){sourceActionInFlight.current=false;setBusy(false);return {status:'rejected',message:'The safety state could not be saved. No request was sent.'};}let acknowledged=false;
   try{await operation();acknowledged=true;if(!writeSafety(pendingProjectActions.current,creationPending.current))return {status:'unconfirmed'};const value=await readSourceProject(pid);publishProject(value,request);
    if(!reconciledProjectAction(value,pending))return {status:'unconfirmed'};
-   if(!setProjectUncertain(pid,null))return {status:'unconfirmed'};void refresh().catch(()=>{});return {status:'confirmed'};
+   if(!setProjectUncertain(pid,null))return {status:'unconfirmed'};void refresh().catch(()=>{});
+   return {status:'confirmed',refreshed_binding:{project_id:value.id,source_hash:value.inventory.source_hash,selected_source_set_id:value.inventory.selected_source_set_id}};
   }catch(caught){const status=(caught as {status?:number})?.status;
    if(!acknowledged&&[400,401,403,404,409,413,415,422].includes(status??0)&&setProjectUncertain(pid,null)){return {status:'rejected',message:caught instanceof Error?caught.message:'The request was rejected. Refresh the project.'};}
    return {status:'unconfirmed'};

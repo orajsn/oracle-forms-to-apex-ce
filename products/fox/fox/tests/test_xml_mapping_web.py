@@ -99,6 +99,70 @@ def publish_prepared_fixture(client, docs):
         source_history.publish_upload(db,pid,[doc],time.time(),owner)
 
 
+def _review_form():
+    return ('orders.xml', b"""<FormModule Name="ORDERS" MenuModule="TOOLS">
+      <AttachedLibrary Name="PRICES" LibraryLocation="/private/PRICES.pll"/>
+      <Report Name="PRINT_ORDER" Filename="/private/PRINT_ORDER.rdf"/>
+      <Block Name="HEADER" DatabaseBlock="true" QueryDataSourceName="LAB.ORDERS">
+       <Item Name="OPEN_LINES" ItemType="Push Button">
+        <Trigger Name="WHEN-BUTTON-PRESSED" TriggerText="CALL_FORM('LINES'); -- hidden_example"/>
+       </Item>
+       <Relation Name="DETAIL" MasterBlock="HEADER" DetailBlock="DETAIL"/>
+      </Block>
+      <Block Name="DETAIL" DatabaseBlock="false"/>
+    </FormModule>""")
+
+
+def test_form_review_tracks_selected_sources_without_approving_work(client):
+    c, root, pid, overview, _ = prepare(client, [_review_form()])
+    review = overview['form_review']
+    assert review['source_binding'] == overview['source_binding']
+    assert review['source_hash'] == overview['source_hash']
+    assert review['total'] == 1
+    module, = review['modules']
+    assert (module['name'],module['file'],module['blocks'],module['items'],module['triggers']) == (
+        'ORDERS', 'orders.xml', 2, 1, 1)
+    refs = {r['kind']:r for r in module['references']}
+    assert refs['form'] == dict(kind='form', name='LINES', status='not_supplied',
+        block='HEADER', item='OPEN_LINES', event='WHEN-BUTTON-PRESSED')
+    assert refs['menu']['status'] == refs['library']['status'] == 'not_supplied'
+    assert refs['database']['status'] == refs['report']['status'] == 'review'
+    assert refs['relation']['status'] == 'present'
+    assert '/private/' not in json.dumps(review) and 'hidden_example' not in json.dumps(review)
+    assert c.get(f'/api/projects/{pid}/xml-mapping').json() == overview
+    # Same module name in a different project must not resolve this link.
+    other = new_project(c)
+    child = ('other.xml', b'<FormModule Name="lines"><Block Name="ALIST" DatabaseBlock="true"/></FormModule>')
+    upload(c, other, [child])
+    assert c.get(f'/api/projects/{pid}/xml-mapping').json()['form_review'] == review
+    upload(c, pid, [child, ('prices.pld', b'PROCEDURE price IS BEGIN NULL; END;')])
+    later=c.get(f'/api/projects/{pid}/xml-mapping').json()
+    assert later['available'] and not later['runs']
+    assert later['source_hash'] != overview['source_hash']
+    report = later['form_review']
+    assert report['total'] == 2
+    order = next(m for m in report['modules'] if m['name']=='ORDERS')
+    refs = {r['kind']:r for r in order['references']}
+    assert refs['form']['status'] == refs['library']['status'] == 'present'
+    assert refs['menu']['status'] == 'not_supplied'
+    with connection(root)() as db:
+        assert db.execute('SELECT COUNT(*) FROM runs').fetchone()[0] == 0
+
+
+def test_form_review_bounds_and_duplicate_targets(client):
+    children = [(f'other{i}.xml', f'<FormModule Name="LINES"><Block Name="B{i}"/></FormModule>'.encode()) for i in range(2)]
+    _,_,_,overview,_ = prepare(client, [_review_form(), *children])
+    order = next(m for m in overview['form_review']['modules'] if m['name']=='ORDERS')
+    assert next(r for r in order['references'] if r['kind']=='form')['status']=='ambiguous'
+    from fox.forms_understanding_packet import _build
+    forms = ''.join(f'<FormModule Name="APP{i}"><Block Name="LINES" DatabaseBlock="true">' +
+        ''.join(f'<Report Name="TEST{j}"/>' for j in range(202)) + '</Block></FormModule>' for i in range(18))
+    packet,_ = _build([('many.xml', ('<Module>'+forms+'</Module>').encode())])
+    review = jobs._form_review(packet, [], 'a'*64)
+    assert review['total']==18 and len(review['modules'])==16
+    assert all(m['reference_count']==202 and len(m['references'])==200 for m in review['modules'])
+
+
 def test_format_variant_history_keeps_original_identity(client):
     from test_query_equivalence import variant
     publish_prepared_fixture(client,[variant(rename=True)])

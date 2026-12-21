@@ -47,7 +47,7 @@ def attach_xml_mapping_routes(app, *, root, db, project, fresh=False):
             'available': False, 'reason': None, 'source_count': len(sources), 'code_unit_count': None,
             'scope_notice': jobs.SCOPE_NOTICE}
         try:
-            state, _, _ = jobs.source_state(c, pid)
+            state, _, _ = jobs.source_state(c, pid, include_review=True)
             value.update(state)
             if fresh:
                 value['reason'] = 'Local XML mapping is unavailable for fresh installations pending dedicated installation binding.'

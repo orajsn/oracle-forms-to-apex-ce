@@ -5,7 +5,7 @@ import './xmlMapping.css';
 import ApexSqlDownload from './ApexSqlDownload';
 import XmlMappingDiscrepancies from './XmlMappingDiscrepancies';
 
-type Props={projectId:string;source:SourceBinding;busy:boolean;outputOnly?:boolean;onFenceChange?:(fenced:boolean)=>void};
+type Props={projectId:string;source:SourceBinding;busy:boolean;outputOnly?:boolean;onFenceChange?:(fenced:boolean)=>void;onAddSupporting?:()=>void};
 const DEADLINE_MS=8000;
 class MappingHttpError extends Error {
  constructor(readonly notAdmitted:boolean){super('Mapping request rejected');}
@@ -14,7 +14,43 @@ async function requestJson(url:string,init:RequestInit={}):Promise<unknown>{
  const controller=new AbortController();let timeout:ReturnType<typeof setTimeout>;
  try{return await Promise.race([fetch(url,{...init,credentials:'same-origin',redirect:'error',signal:controller.signal}).then(async r=>{if(!r.ok)throw new MappingHttpError(r.headers.get('X-FOX-Admission')==='not-admitted'||[400,401,403,404,405,413,415,422,429].includes(r.status));return r.json();}),new Promise<never>((_,reject)=>{timeout=setTimeout(()=>{controller.abort();reject(new Error('Request timed out'));},init.method==='POST'?90000:DEADLINE_MS);})]);}finally{clearTimeout(timeout!);}
 }
-export default function XmlMappingConversion({projectId,source,busy,outputOnly=false,onFenceChange}:Props){
+function ModuleReview({module:m}:{module:NonNullable<MappingOverview['form_review']>['modules'][number]}){
+ const [search,setSearch]=useState(''),[limit,setLimit]=useState(6);
+ const query=search.trim().toLowerCase();
+ const kinds={form:'Form',menu:'Menu',library:'Library',database:'Database',report:'Report',relation:'Relationship'};
+ const match=m.references.filter(r=>[r.name,kinds[r.kind],r.block,r.item,r.event].some(s=>s?.toLowerCase().includes(query)));
+ const gaps=m.references.filter(r=>r.status==='not_supplied'||r.status==='ambiguous').length;
+ const shortened=m.references.length<m.reference_count;
+ return <article>
+  <h4>{m.name||m.file}</h4>
+  <p>{({FormModule:'Form',MenuModule:'Menu',ObjectLibrary:'Object library'} as const)[m.kind]} · {m.file}</p>
+  <p>{m.blocks} {m.blocks===1?'block':'blocks'} · {m.items} {m.items===1?'item':'items'} · {m.triggers} {m.triggers===1?'trigger':'triggers'}</p>
+  {gaps>0&&<p className="xml-review-count">{shortened?'At least ':''}{gaps} {gaps===1?'reference needs':'references need'} a matching file or clarification. You can still review the prototype.</p>}
+  <details>
+   <summary><span>Related files and where used ({m.reference_count})</span></summary>
+   {m.references.length>6&&<label className="xml-review-search">Find a reference
+    <input type="search" value={search} placeholder="Name, block, field or event" onChange={e=>{setSearch(e.target.value);setLimit(6);}}/>
+   </label>}
+   {shortened&&<p>Showing the first {m.references.length} references only. Unmatched files are listed first.</p>}
+   {!match.length?<p role="status">{query?'No matching references. Try a different name.':'No related references were reported in this scan.'}</p>:<>
+    <ul>{match.slice(0,limit).map((r,i)=><li key={i}>
+     <strong>{kinds[r.kind]}: {r.name}</strong>
+     <p>{r.status==='not_supplied'?'No matching source was supplied. Add the related file or review this later.':
+        r.status==='ambiguous'?'More than one source matches. Check which one the form uses.':
+        r.status==='present'?(r.kind==='relation'?'The referenced block is in this module.':'A matching source was supplied. Review its behavior.'):
+        r.kind==='database'?'Ask the database owner to confirm this reference before connecting real data.':
+        r.kind==='report'?'Check the report definition with its owner. A reference does not include the report.':
+        'Check the related block with the form owner.'}</p>
+     {r.status==='not_supplied'&&<p className="fw-small">{r.kind==='library'?'Look for a readable .pld library.':r.kind==='menu'?'Look for the menu XML exported from Forms.':'Look for the related form’s XML export.'}</p>}
+     <p className="fw-small">Where used: {[r.block&&'Block '+r.block,r.item&&'Field '+r.item,r.event&&'Event '+r.event].filter(Boolean).join(' · ')||'Module level'}</p>
+    </li>)}</ul>
+    {limit<match.length&&<button type="button" className="fw-secondary" onClick={()=>setLimit(n=>n+12)}>Show more ({match.length-limit} remaining)</button>}
+   </>}
+  </details>
+ </article>;
+}
+
+export default function XmlMappingConversion({projectId,source,busy,outputOnly=false,onFenceChange,onAddSupporting}:Props){
  const identity=JSON.stringify([projectId,source.source_hash,source.selected_source_set_id]);
  const mounted=useRef(true),revision=useRef(0),lock=useRef(false),timer=useRef<ReturnType<typeof setTimeout>|null>(null),polls=useRef(0),overviewRead=useRef(false);
  const [overview,setOverview]=useState<MappingOverview|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[posting,setPosting]=useState(false),[unknown,setUnknown]=useState(false),[termsAccepted,setTermsAccepted]=useState(false);
@@ -61,6 +97,14 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
   {overview&&!overview.available&&<p className="fw-notice">{overview.reason||'Mapping is not available for this source version. Add the complete supported Forms XML source set and refresh status.'}</p>}
   {overview&&<p className="fw-small">{overview.scope_notice} Sources: {mappingCount(overview.source_count)} · Code units: {mappingCount(overview.code_unit_count)}</p>}
   {!outputOnly&&<p className="fw-small">Prototype mode · No DBA access needed. For supported queries, FOX infers test tables and includes sample data. Customer mappings remain unverified.</p>}
+  {!outputOnly&&!loading&&overview?.form_review&&<section className="xml-form-review" aria-label="Form review">
+   <h3>Review your forms</h3>
+   <p>These are the files and references FOX found. You can add related sources now or continue with synthetic data.</p>
+   {overview.form_review.modules.map((m,i)=><ModuleReview key={i} module={m}/>)}
+   {overview.form_review.total>overview.form_review.modules.length&&<p>Showing {overview.form_review.modules.length} of {overview.form_review.total} modules.</p>}
+   {onAddSupporting&&<button type="button" className="fw-secondary" disabled={busy||posting||loading||unknown||Boolean(active)} onClick={onAddSupporting}>Add supporting files</button>}
+   <p className="fw-small">A matching file does not verify its behavior.</p>
+  </section>}
   {!outputOnly&&<><fieldset className="fw-confirmations"><legend>Before you generate</legend><label className="fw-check"><input type="checkbox" checked={termsAccepted} disabled={busy||posting||unknown} onChange={e=>setTermsAccepted(e.target.checked)}/>I agree to process these files on the FOX server and generate a partial APEX package using synthetic data.</label></fieldset><button type="button" aria-label="Generate APEX package" aria-busy={posting} disabled={busy||posting||loading||unknown||!overview?.available||!termsAccepted||Boolean(active)} onClick={()=>void start()}>{posting?'Checking source and preparing the package…':'Generate APEX package'}</button></>}
   <h3>Saved mapping runs</h3>{!loading&&runs.length===0&&<p>No mapping runs reported for this project.</p>}
   {runs.map(run=>{const url=safeDownload(run,projectId,source.source_hash,source.selected_source_set_id);return <article className="xml-mapping-run" key={run.id}><div className="fw-detail-heading"><strong>{mappingLabel(run.state)}</strong><span className="fw-badge fw-neutral">{run.current_source?'Current source':'Earlier source'}</span></div><p>{run.message}</p>

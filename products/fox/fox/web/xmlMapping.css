@@ -8,3 +8,17 @@
 .xml-mapping-gaps summary { cursor: pointer; font-weight: 600; }
 .xml-mapping-gaps li { overflow-wrap: anywhere; margin: .75rem 0; }
 .xml-mapping-gaps li p { margin: .3rem 0; }
+.xml-form-review { border: 1px solid #d7dde3; border-radius: .5rem; padding: 1rem; margin: 1rem 0; overflow-wrap: anywhere; }
+.xml-form-review article { border-top: 1px solid #d7dde3; padding: .5rem 0; }
+.xml-form-review h4 { margin: .5rem 0; }
+.xml-mapping .xml-form-review summary { cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-weight:600;color:#244b40;padding:10px 0 }
+.xml-mapping .xml-form-review summary::after {content:'+';font-size:1.2rem}
+.xml-mapping .xml-form-review details[open]>summary::after {content:'−'}
+.xml-form-review button {margin:8px 0}
+.xml-form-review li { margin: .75rem 0; }
+.xml-form-review li p { margin: .25rem 0; }
+.xml-form-review .xml-review-search{display:grid;gap:6px;margin:12px 0}
+.xml-form-review .xml-review-search input{min-width:0;width:100%;max-width:28rem;padding:10px;border:1px solid #82998d;border-radius:6px}
+.xml-form-review .xml-review-count{font-weight:600;color:#764411}
+.xml-form-review ul{list-style:none;margin:0;padding:0}
+.xml-form-review li{padding:10px 0;border-bottom:1px solid #dde3dd}

@@ -239,6 +239,21 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.69.0] - 2026-12-21
+
+### [feature] Review forms and add related files before generating APEX
+
+Impact: Find the form, block, field or event behind a reference, then add a
+related source to the selected project or leave it for later review.
+Change: Use the current assessment to show module counts, related blocks,
+form calls, menus, library files and database/report candidates. Search by
+name or location. Reassess the selected version after a confirmed upload.
+Delivery: Source only. No public upgrade, new APEX app or database import.
+Verification: Authenticated test API, retained XML from two different
+forms, and isolated browser checks on desktop and mobile.
+Remaining: Shows up to 16 modules and 200 references per module.
+Matching names are source evidence, not proof of runtime behavior.
+
 ## [0.68.0] - 2026-12-21
 
 ### [improvement] Identify exactly which query columns need owner review

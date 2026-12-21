@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import Counter, defaultdict
 import json
 import os
 from pathlib import Path
@@ -94,19 +95,118 @@ def read_file(root, path, maximum=20_000_000):
     return raw
 
 
-def source_state(c, pid):
+def _form_review(packet, supporting, source_hash):
+    """Bounded display projection of parsed facts, not executable dependencies.
+
+    A matching module or PLD filename is source-presence evidence only. Database
+    and report candidates always need review, regardless of supplied declarations.
+    """
+    def identifier(value):
+        return value if isinstance(value, str) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_$# .-]{0,255}', value) else None
+
+    targets = Counter()
+    modules = []
+    for entry in packet['sources']:
+        for module in entry['facts']['modules']:
+            name = identifier(module['name'])
+            if name:
+                targets[(module['kind'], name.casefold())] += 1
+            modules.append((entry, module))
+    libraries = Counter(Path(row['name']).stem.casefold() for row, _ in supporting
+                        if Path(row['name']).suffix.lower() == '.pld')
+
+    def presence(count):
+        return 'present' if count == 1 else 'ambiguous' if count else 'not_supplied'
+
+    # Index once per source. IDs are local to its authenticated facts, and all
+    # traversal remains bounded by the existing parser's depth/reference limits.
+    indexes = {}
+    for entry in packet['sources']:
+        facts = entry['facts']
+        objects = {obj['id']: obj for obj in facts['objects']}
+        counts, references = defaultdict(Counter), defaultdict(set)
+        for obj in facts['objects']:
+            counts[obj['module_id']][obj['kind']] += 1
+
+        def add(source_id, kind, name, status):
+            name = identifier(name)
+            owner = objects.get(source_id)
+            if name is None or owner is None:
+                return
+            block = item = event = None
+            ancestor = owner
+            for _ in range(129):
+                if ancestor is None:
+                    break
+                key = ancestor['kind']
+                if key == 'Block' and block is None:
+                    block = identifier(ancestor['name'])
+                elif key == 'Item' and item is None:
+                    item = identifier(ancestor['name'])
+                elif key == 'Trigger' and event is None:
+                    event = identifier(ancestor['name'])
+                ancestor = objects.get(ancestor['parent_id'])
+            references[owner['module_id']].add((kind, name, status, block, item, event))
+
+        for dep in facts['dependencies']:
+            name = identifier(dep['name'])
+            if name is None:
+                continue
+            kind = dep['kind']
+            if kind == 'forms_module':
+                add(dep['source_id'], 'form', name,
+                    presence(targets[('FormModule', name.casefold())]))
+            elif kind == 'library':
+                add(dep['source_id'], kind, name, presence(libraries[name.casefold()]))
+            elif kind in {'database_object', 'report'}:
+                add(dep['source_id'], 'database' if kind == 'database_object' else kind, name, 'review')
+        for link in facts['links']:
+            name = identifier(link['target_name'])
+            if name is None:
+                continue
+            if link['relation'] == 'uses_menu':
+                add(link['source_id'], 'menu', name,
+                    presence(targets[('MenuModule', name.casefold())]))
+            elif link['relation'] in {'master_block', 'detail_block'}:
+                add(link['source_id'], 'relation', name,
+                    'present' if link['status'] == 'resolved' else 'review')
+        indexes[entry['source']['name']] = counts, references
+
+    def priority(row):
+        kind, name, status, block, item, event = row
+        return (kind == 'database', status not in {'not_supplied', 'ambiguous'},
+                kind != 'relation', kind, name.casefold(), name, status,
+                block or '', item or '', event or '')
+
+    result = []
+    for entry, module in sorted(modules, key=lambda pair: (
+            pair[0]['source']['name'], pair[1]['kind'], pair[1]['name'] or '', pair[1]['id']))[:16]:
+        counts, references = indexes[entry['source']['name']]
+        count = counts[module['id']]
+        rows = sorted(references[module['id']], key=priority)
+        result.append(dict(file=entry['source']['name'], name=identifier(module['name']), kind=module['kind'],
+            blocks=count['Block'], items=count['Item'], triggers=count['Trigger'], reference_count=len(rows),
+            references=[dict(zip(('kind', 'name', 'status', 'block', 'item', 'event'), row)) for row in rows[:200]]))
+    return dict(source_binding=packet['source_binding'], source_hash=source_hash,
+                total=len(modules), modules=result)
+
+
+def source_state(c, pid, *, include_review=False):
     sources = source_history.selected_sources(c, pid)
     documents = [(row['name'], source_history.readable_source_bytes(row)) for row in sources]
-    xml, _ = xml_supporting_inputs.split_inputs(documents)
+    xml, supporting = xml_supporting_inputs.split_inputs(documents)
     packet, chunks = _build(xml)
     if not any(obj['kind'] == 'Block' and obj['classification'] in {'database', 'control'}
                for entry in packet['sources'] for obj in entry['facts']['objects']):
         raise ValueError('This XML set has no supported source block for a synthetic application.')
-    return {'source_hash': source_history._hash(sources),
+    state = {'source_hash': source_history._hash(sources),
             'selected_source_set_id': source_history.selected_source_set_id(c, pid),
             'source_binding': packet['source_binding'],
             'catalog_sha256': xml_mapping.mapping_catalog()['catalog_sha256'],
-            'source_count': len(sources), 'code_unit_count': len(chunks)}, sources, documents
+            'source_count': len(sources), 'code_unit_count': len(chunks)}
+    if include_review:
+        state['form_review'] = _form_review(packet, supporting, state['source_hash'])
+    return state, sources, documents
 
 
 def load_snapshot(c, root, run):

@@ -1,5 +1,12 @@
 # FOX: Form to APEX
 
+**Review your forms (0.69.0):** After preparing a form, choose **Next**.
+Expand **Related files and where used** to find the calling field, event
+or block. Choose **Add supporting files** to supply readable definitions,
+or continue to a prototype and review those references later. The earlier
+source version remains available. No extra processing approval is required
+to view the inventory.
+
 **Query column review (0.68.0):** When table definitions do not match,
 see which columns neither input supplies and which appear in both.
 [How to correct the mapping](docs/query-actions.md#review-input-columns).

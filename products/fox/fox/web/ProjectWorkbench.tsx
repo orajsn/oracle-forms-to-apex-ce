@@ -193,6 +193,13 @@ export default function ProjectWorkbench(props:ProjectWorkbenchProps){
  const [step,setStep]=useState<WorkbenchStep>(()=>plan?.source_files.length?'review':'upload'),[mode,setMode]=useState<UploadMode>('prepared'),[fileSelection,setFileSelection]=useState<{binding:string;files:File[]}>({binding:bindingKey,files:[]});
  const [approval,setApproval]=useState<{binding:string;values:ProcessConfirmations}>({binding:bindingKey,values:blankConfirmations()}),[pending,setPending]=useState(false),[uncertain,setUncertain]=useState(false),[localMessage,setLocalMessage]=useState('');
  const [generationMode,setGenerationMode]=useState<'complete'|'partial'>('complete');
+ const [supportFor,setSupportFor]=useState<string|null>(null);
+ const addingFiles=step==='convert'&&supportFor===bindingKey&&!props.draftScope;
+ useEffect(()=>{
+  if(supportFor!==null&&(supportFor!==bindingKey||step!=='convert')){
+   setSupportFor(null);setFileSelection({binding:bindingKey,files:[]});setMode('prepared');
+  }
+ },[supportFor,bindingKey,step]);
  const selected=fileSelection.binding===bindingKey?fileSelection.files:[];
  const confirmations=approval.binding===bindingKey?approval.values:blankConfirmations();
  const setSelected=(files:File[])=>setFileSelection({binding:currentBinding.current,files});
@@ -244,7 +251,14 @@ export default function ProjectWorkbench(props:ProjectWorkbenchProps){
   if(await execute(async()=>{
    try{await checkSelectedSources(files,mode);}catch(error){return {status:'rejected',message:message(error instanceof Error?error.message:null,'The selected files could not be checked. Nothing was uploaded.')};}
    if(currentBinding.current!==captured)return {status:'rejected',message:'The selected source version changed. Nothing was uploaded.'};
-   return props.onUpload!(files,mode,context);
+   const result=await props.onUpload!(files,mode,context);
+   if(addingFiles&&result.status==='confirmed'){
+    const updated=result.refreshed_binding;
+    if(!updated||updated.project_id!==project.id||!updated.selected_source_set_id||result.safe_to_continue===false)return {status:'unconfirmed'};
+    setSupportFor(null);
+    setAdoptedSource({sourceHash:updated.source_hash,sourceSetId:updated.selected_source_set_id});
+   }
+   return result;
   }))setSelected([]);
  }
  const reloadProject=()=>{if(props.onReloadProject)void execute(()=>props.onReloadProject!(project.id),true,true);};
@@ -291,7 +305,26 @@ export default function ProjectWorkbench(props:ProjectWorkbenchProps){
   {step==='resolve'&&plan&&<section aria-label="Resolve project findings"><div className="fw-list-heading"><div><h2>What is needed before conversion</h2><p>Missing information and human decisions are separate from unsupported technical features.</p></div></div>{plan.state==='EMPTY'?<div className="fw-surface"><h3>Add your source files first</h3><p>An empty project is not ready to generate an application.</p><button type="button" onClick={()=>setStep('upload')}>Add source files <Upload size={16}/></button></div>:plan.summary.blocking_findings===0?<div className="fw-surface fw-clear"><CheckCircle2 size={26}/><h3>No blocking findings reported</h3><p>This source plan is ready. It is not yet a generated app or proof of business behavior.</p><button type="button" onClick={()=>setStep('convert')}>Review processing <ArrowRight size={16}/></button></div>:<>{plan.project_findings.map((item,index)=><Finding key={`project-${index}`} finding={item} onUpload={()=>setStep('upload')}/>)}{plan.forms.flatMap(form=>form.findings.map((item,index)=><Finding key={`${form.module_id}-${index}`} finding={item} moduleName={form.form_name} onUpload={()=>setStep('upload')}/>))}<p className="fw-small">Updating files creates a new source version and a new assessment. Previous results are retained; they do not certify changed sources.</p></>}</section>}
 
   {step==='convert'&&<section aria-label="Convert the project">
-   {!props.draftScope&&<XmlMappingConversion key={bindingKey} projectId={project.id} source={source} busy={busy||!bindingValid||runIntegrityIssue||legacyUnknown} onFenceChange={setMappingFenceSignal}/>}
+   {addingFiles?<section className="fw-surface" aria-label="Add supporting files">
+    <h2>Add supporting files</h2>
+    <p>Choose readable Forms XML, a library (.pld), or database definitions (.sql, .pks, .pkb). For another raw FMB, use Upload instead.</p>
+    <p>FOX keeps the earlier version. A file with the same name replaces that file in the new version. Review the updated list before generating APEX.</p>
+    <label className="fw-file-button"><input type="file" multiple accept=".xml,.pld,.sql,.pks,.pkb" aria-label="Choose supporting files"
+      disabled={busy||unknownOutcome||!bindingValid||runIntegrityIssue||!uploadCapability.enabled}
+      onChange={event=>{
+       const files=Array.from(event.target.files??[]);event.target.value='';
+       if(files.some(f=>!/[.](xml|pld|sql|pks|pkb)$/i.test(f.name))){setSelected([]);setLocalMessage('Choose XML, PLD, SQL, PKS or PKB files. Nothing was uploaded.');return;}
+       selectFiles(files);
+      }}/><span>Choose files</span></label>
+    {selected.length>0&&<ul className="fw-selected-files">{selected.map((f,i)=><li key={i} style={{overflowWrap:'anywhere'}}>{f.name}</li>)}</ul>}
+    <div className="fw-actions">
+     <button type="button" disabled={busy||unknownOutcome||!bindingValid||runIntegrityIssue||!uploadCapability.enabled||!selected.length||mode!=='direct'} onClick={()=>void upload()}>Upload and review</button>
+     <button type="button" className="fw-secondary" disabled={busy} onClick={()=>{setSelected([]);setSupportFor(null);setMode('prepared');setLocalMessage('');}}>Back to review</button>
+    </div>
+   </section>:!props.draftScope&&<XmlMappingConversion key={bindingKey} projectId={project.id} source={source} busy={busy||!bindingValid||runIntegrityIssue||legacyUnknown} onFenceChange={setMappingFenceSignal}
+    onAddSupporting={props.exportOnly&&uploadCapability.enabled&&bindingValid&&!runIntegrityIssue&&!unknownOutcome&&!busy?()=>{
+     setSelected([]);setLocalMessage('');setMode('direct');setSupportFor(bindingKey);
+    }:undefined}/>}
    <AlternativeConversion exportOnly={props.exportOnly}>
    {!props.draftScope&&<PrototypeConversion exportOnly={props.exportOnly} key={bindingKey} projectId={project.id} source={source} busy={busy||!bindingValid||runIntegrityIssue} unknownOutcome={unknownOutcome} hasRun={Boolean(activeRun)} activeRun={activeRun} execute={execute} onRefresh={props.onRefresh?()=>props.onRefresh!(sourceContext()):undefined}/>}
    {!props.draftScope&&<PartialDraftPanel key={bindingKey} binding={source} planHash={plan?.plan_sha256??null} busy={busy||!bindingValid} unknownOutcome={unknownOutcome} mode={generationMode} onMode={setGenerationMode} onPreview={props.onPreviewDraft?()=>props.onPreviewDraft!(sourceContext()):undefined} onCreate={props.onCreateDraft?sha=>execute(()=>props.onCreateDraft!(sourceContext(),sha)):undefined}/>}
