@@ -200,6 +200,23 @@ runtime verification or business acceptance. Unsupported mappings remain explici
 Remove an extra trailing blank line reported by the staged whitespace check.
 No runtime behavior, generated asset or software version changes.
 
+## Documentation updates - 2026-12-21
+
+### [testing] Verify the hosted refresh preview and preservation of saved packages
+Impact: The public site now serves 0.60.0. In APEX output, the synthetic
+order-search example shows three source actions sharing one query preview.
+Delivery: Public build c2b41da, tag fox-v0.60.0. No new database import.
+Verification: The deployed HTTPS browser completed both the example XML and
+a real FMB flow. Each generated and downloaded exactly one SQLcl-validated
+package. All four earlier packages remained byte-identical after the switch.
+The isolated full Linux suite passed 2,450 tests and 93 subtests, with three
+skips. Two private FMBs yielded 35 and 42 linked callers, respectively.
+Fourteen read-only Oracle SQL checks verified duplicate rows, empty and absent
+keys, fixed-value and non-null filters. Tests used synthetic input, not the
+original source tables. Repeated callers remain unfinished.
+Remaining: Prove original join ownership and transaction semantics separately;
+the generated preview pages have not been installed in APEX.
+
 ## [0.60.0] - 2026-12-21
 
 ### [feature] Share a read-only query preview across repeated form actions
