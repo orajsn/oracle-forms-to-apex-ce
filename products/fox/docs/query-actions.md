@@ -181,6 +181,32 @@ returned without committing or discarding unrelated pending work. Missing
 and duplicate simulated slots were rejected. All temporary sessions were
 closed. This was not a browser submission of an installed generated page.
 
+### Installed browser test
+
+On 21 December 2026, one isolated synthetic application from 0.63.1 was
+imported into APEX 26.1.6 with SQLcl 26.1.2. Its supporting schema included
+two input tables, the report table and a 4,096-row guard. The following
+checks used actual authenticated submissions, not substituted SQL:
+
+1. From the report, open **Run query 9200**. Select **BILL_REF**, enter
+   **A**, then **Execute query**. Two identical East rows must appear.
+2. In an independent database transaction, hold just this session's guard
+   row. Select **LOCATION**, enter **B** and submit. The page reported
+   “Refresh busy” in about 1.6 seconds during a 20-second hold. Both East
+   rows remained, including after navigating back to the page.
+3. Roll back the holding transaction. Submit B once more. Exactly one
+   West row replaced both East rows. **D** returned one row without a
+   location. **Z**, present only on the optional side, returned no rows.
+4. Two separate browser sessions (desktop and mobile viewport) submitted
+   A and B concurrently. After the desktop changed to D, reloading mobile
+   still returned only B. The test used one QA identity in distinct sessions,
+   not an authorization check across different users.
+
+The conventional SQL export and compiled APEXlang were retained privately.
+This tests the unfiltered renamed sample only. Wide mappings and the filtered
+variant have separate generation and SQL evidence, not an installed-page
+result. No customer data, original table writes or public site rollout.
+
 ## Verification boundary
 
 The generated SELECT uses a left join and applies filters in WHERE. Repeated

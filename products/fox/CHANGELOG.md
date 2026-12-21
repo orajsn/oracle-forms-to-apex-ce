@@ -8,6 +8,19 @@ Independently pinned deployment-only corrections have a separate
 [deployment-tool changelog](deployment/CHANGELOG.md); they do not change the
 application version or relabel existing images.
 
+## Documentation updates - 2026-12-21
+
+### [testing] Confirm the installed private refresh and lock retry
+
+Impact: The 0.63.1 two-input action has now been exercised through its
+actual APEX button with physical supporting tables and a competing row lock.
+Verification: An isolated APEX 26.1.6 installation preserved both prior rows
+on contention and returned the new row on explicit retry. Desktop and mobile
+sessions retained separate results. Unmatched and empty results passed.
+Delivery: [Test procedure](docs/query-actions.md#installed-browser-test)
+and evidence summary only. No new software version, production conversion,
+business acceptance or public deployment.
+
 ## Documentation updates - 2026-11-21
 
 ### [testing] Verify settled bag focus and the complete entry reset

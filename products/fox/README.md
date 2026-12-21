@@ -1,5 +1,9 @@
 # FOX: Form to APEX
 
+**Installed test (0.63.1):** An isolated APEX 26.1.6 application passed
+the actual Run query button, busy/retry and two-browser isolation checks
+with synthetic inputs. [Test steps and limits](docs/query-actions.md#installed-browser-test).
+
 **Two-input query fix (0.63.1):** The generated private refresh uses a
 FOX-owned row lock in place of DBMS_LOCK. Regenerate the package and use
 its matching [supporting schema](docs/query-actions.md#refresh-guard).
