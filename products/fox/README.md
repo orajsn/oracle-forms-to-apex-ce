@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Two-input query actions (0.61.0):** Attach reviewed column definitions
+to generate a Run query button for matching repeated actions. It joins two
+synthetic inputs and replaces private results. Without definitions FOX keeps
+the preview. See [setup and limits](docs/query-actions.md).
+
 **Repeated query actions (0.60.0):** FOX identifies identical item-level
 refresh routines in the same block. Each eligible group gets one native APEX
 report over the synthetic projection. The output identifies its page, key

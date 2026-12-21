@@ -5,6 +5,7 @@ from forms2apex.native_buffer import _expand_groups
 from .forms_manifest_filter import _report, _canonical, _sha
 from .forms_query_refresh import _need, _bind, parse_refresh, MEMBER
 from .forms_behavior_plan import _source_objects
+from . import forms_query_action as actions
 
 
 def _append(value, addition):
@@ -12,22 +13,29 @@ def _append(value, addition):
     return (value[:-2] + addition + ')\n').encode()
 
 
-def _render(page, query, table, mapping, fields, target, count):
+def _render(page, query, table, mapping, fields, target, count, *, action=None):
     item = f'P{page}_KEY'
     key = mapping[query['key']]
     conditions = [f':{item} IS NOT NULL', f"{key['column']} = :{item}"]
     for f in query['filters']:
         col = mapping[f['source']]['column']
         conditions.append(col + (' IS NOT NULL' if f['op']=='not_null' else " = '" + f['value'] + "'"))
-    sql = ('SELECT ' + ', '.join(f['column'] for f in fields) + '\nFROM ' + table
+    sql = ('SELECT ' + ', '.join(f['column'] for f in fields) + '\nFROM ' + (table or '')
            + '\nWHERE ' + '\nAND '.join(conditions))
     label = f'Query preview {page}'
+    if action:
+        sql = action[0]
+        label = f'Run query {page}'
     body = _report(page, fields, sql, label, 0)
     a = body.index('    region scope (')
     end = body.index('    region records (')
     text = (f'{count} query actions share this preview. Enter a key to filter already joined '
             'synthetic rows. A blank key returns no rows. The source join, clearing, copying '
             'and commits are not executed. Verify column ownership and transaction scope before migration.')
+    if action:
+        text = (f'{count} source actions share this button. Enter a key to join synthetic inputs and replace '
+                'your private results. An empty result clears this session view. On error, the prior result remains. '
+                'No shared writes, Forms keyboard events or original commits are reproduced.')
     scope = _expand_groups(f'''    region scope (
         name: Query preview
         type: staticContent
@@ -73,10 +81,14 @@ def _render(page, query, table, mapping, fields, target, count):
             target: {{ page: {page} }} }}
     )
 ''')
+    if action:
+        body = body.replace(f'FOX_REFRESH_{page}',f'FOX_JOIN_{page}').replace('name: Query preview','name: Run query')
+        controls = controls.replace('FOX_REFRESH','FOX_RUN_JOIN').replace('Refresh results','Execute query') + action[1]
+        button = button.replace('query-refresh-', 'query-join-').replace('FOX_PREVIEW_', 'FOX_JOIN_').replace('Query preview','Run query')
     return _append(body, controls), button, sql
 
 
-def attach(documents, packet, chunks, trace, files):
+def attach(documents, packet, chunks, trace, files, *, supporting=()):
     objects, props = _source_objects(documents, packet)
     by_id = {c['code_unit_id']:c for c in chunks}
     groups, owners = {}, {}
@@ -94,7 +106,7 @@ def attach(documents, packet, chunks, trace, files):
             owners[item['id']] = owners.get(item['id'], 0) + 1
             groups.setdefault(group, []).append(dict(unit=u['id'], item=item['id'], line=owner['location']['line']))
     occupied = {int(m[1]) for f in files if (m:=re.fullmatch(r'pages/p(\d+)-[^/]+\.apx',f))}
-    pages, links = [], {}
+    pages, links, tickets = [], {}, []
     for (module,bid,body), callers in groups.items():
         if len(callers)<2 or any(owners[x['item']]!=1 for x in callers):
             continue
@@ -124,11 +136,17 @@ def attach(documents, packet, chunks, trace, files):
             key_item=mapping[query['key']]['source_item_name'],
             original_reads=False,original_writes=False,original_join=False,commit=False,
             whole_trigger_converted=False))
+        ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target)
+        tickets.append(ticket)
         for caller in callers:
             links[caller['unit']]=dict(operation_id=ident,native_page=file,page_id=page,
                 source_unit_id=caller['unit'],source_unit_sha256=body,
                 whole_source_unit_converted=False,plan_member=MEMBER)
+            if ticket['status']=='session_action_generated':
+                links[caller['unit']].update(action_page=ticket['page_id'],action_member=actions.MEMBER)
     if pages:
+        files[actions.MEMBER]=_canonical(dict(schema_version=1,source_binding=packet['source_binding'],
+            groups=tickets))
         files[MEMBER]=_canonical(dict(schema_version=1,source_binding=packet['source_binding'],
             groups=pages,scope='prejoined_synthetic_projection_only'))
     return links

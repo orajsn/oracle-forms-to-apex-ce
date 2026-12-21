@@ -1,0 +1,92 @@
+# Executing a repeated query with test data
+
+This adapter covers a repeated, exact item-level KEY-EXEQRY routine in one
+block: reset a work table, commit, reload an ordered projection from two
+tables with one optional match, commit, execute the block query. It accepts
+one bound text key and either zero filters or the recognized pair of
+non-null and equality filters. This is a **manual button adaptation**, not
+a claim of legacy keyboard, commit, validation or error equivalence.
+
+## From preview to Run query
+
+1. Generate the package. The results screen names the two input tables, work
+   table and attachment file. In the ZIP, open
+   `fox-package/query-actions.json`. Each group has a request, including
+   `filename`, `header`, and required source and target column names.
+   `query-refresh.json` preserves the ordered pairs and exact trigger callers.
+2. Ask the schema owner to resolve bare names and synonyms, verify each
+   column's sole owner and provide complete normalized column lists. Include
+   columns not in the projection: otherwise ownership cannot be checked
+   reliably. Never send records, secrets, grants or production credentials.
+   Confirm that **private results are intended**, no other user or report
+   needs these rows, and unrelated pending edits must not be committed.
+   Check work-table triggers, constraints, keys, defaults, block validation
+   and caller error handling separately. If not confirmed, keep the preview.
+3. Copy the exact header from the request only after this decision. Append
+   exactly three declarations, using the exact table names in that request.
+   Example (illustrative only; replace the first line with the actual header):
+
+   ```sql
+   -- FOX-QUERY <operation-id> SESSION_PRIVATE WORKSET
+   CREATE TABLE ORDERS (IDENTIFIER VARCHAR2(20 BYTE), STATE VARCHAR2(20 BYTE));
+   CREATE TABLE LOCATIONS (OPTIONAL_KEY VARCHAR2(20 BYTE), ORIGIN VARCHAR2(20 BYTE));
+   CREATE TABLE WORKSET (CODE VARCHAR2(20 BYTE), LOCATION VARCHAR2(20 BYTE), FLAG VARCHAR2(20 BYTE));
+   ```
+
+   Use ASCII unquoted names and VARCHAR2(n BYTE), VARCHAR2(n CHAR), DATE,
+   NUMBER or NUMBER(p[,s]) with optional NULL or NOT NULL. The type subset
+   is intentionally narrow. Equal types are required; optional-side values
+   cannot fill required targets. This declaration is a reviewed input, not
+   a database attestation. It cannot prove completeness, grants or synonyms.
+4. Attach the named SQL file with the unchanged XML and generate again.
+   Supporting text is subject to standard intake checks and never executed.
+   A changed source requires a fresh request. An invalid definition keeps
+   the preview; check its reason in the results. Do not edit a sealed ZIP.
+5. In a disposable test schema, have the administrator review the generated
+   supporting schema and DBMS_LOCK access. The generated FOX_QL and FOX_QR
+   tables are empty. Use the ticket's inputs and column aliases to load
+   synthetic rows only. Open **Run query** from the report and enter the key.
+   The separate **Query preview** still filters the old prejoined projection.
+
+## What to request from the database owner
+
+Ask for **metadata only**. The owner can run the following read-only query
+once per resolved object with their approved tooling. Supply the actual
+owner and object name as bind variables, not the Forms synonym. Resolve
+unqualified names, synonyms and views in the same schema context as Forms.
+This is a collection aid, not an instruction to grant access.
+
+```sql
+select owner, table_name, column_id, column_name, data_type,
+       data_length, char_length, char_used, data_precision, data_scale,
+       nullable, default_length, virtual_column
+from all_tab_cols
+where owner = :resolved_owner
+  and table_name = :resolved_name
+  and hidden_column = 'NO'
+order by column_id;
+```
+
+Return a separate list of keys, checks, work-table triggers, defaults and
+readers, plus the mapping of each source name to the resolved object. If
+the list is empty or the metadata is incomplete, keep the preview. A DBA
+should review the normalized declarations before attaching them. Describe
+computed values, dependencies and cross-session use separately; reducing
+those to column lists is not a safe production migration.
+
+## Verification boundary
+
+The generated SELECT uses a left join and applies filters in WHERE. Repeated
+matches stay repeated. Every projected value has a V-number in source order;
+only directly mapped fields are displayed. The session collection is replaced
+for the whole operation, not just one key. A successful miss empties it.
+A blank or overlong key is rejected. A transaction lock refuses overlapping
+refreshes; a savepoint protects the prior result on error. Capacity is 5,000
+rows, 1 Mi characters per row and 16 Mi characters total. No original table
+is addressed and no original commit is issued.
+
+Before relying on this behavior, exercise a real installed page, two sessions,
+overlapping requests, overflow/rollback, date and numeric fidelity, stale key
+display, tab navigation and all relevant Forms validation and error paths.
+SQLcl format checks and read-only SELECT tests do not prove these behaviors.
+Never substitute private replacement for a required shared transaction.

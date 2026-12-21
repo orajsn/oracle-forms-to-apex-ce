@@ -1,9 +1,9 @@
 {
-  "version": "0.60.0",
+  "version": "0.61.0",
   "released_on": "2026-12-21",
-  "title": "Preview repeated queries without clearing shared tables",
+  "title": "Run a two-table query in a private APEX session",
   "changes": [
-    "Recognized query keys share a read-only APEX preview over synthetic rows. Original joins and transaction effects remain review items."
+    "With matching schema declarations, repeated queries get a Run query button for synthetic inputs. Missing or ambiguous definitions keep the preview. Shared writes, commits and automatic key events are not reproduced."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

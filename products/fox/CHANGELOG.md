@@ -217,6 +217,24 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.61.0] - 2026-12-21
+
+### [feature] Join two inputs for a private Execute Query action
+Impact: An exact schema attachment can unlock Run query alongside the preview.
+Change: Resolve ownership, join typed synthetic inputs, preserve duplicate
+rows and the ordered projection, then replace private session results.
+Missing evidence keeps the preview and produces a source-specific request.
+Verification: The two preserved FMBs produced SQLcl-validated previews.
+Four synthetic action packages passed SQLcl, including 106- and 103-column
+cases. Twelve read-only Oracle comparisons covered two small generated
+joins and report projections. Oracle parsed four generated PL/SQL processes
+using empty in-query input definitions without executing them. The regression
+run passed 2,465 tests with three skips. Authenticated API and Chromium cases cover
+both outcomes. See [schema request and setup](docs/query-actions.md).
+Delivery: Source only. No site cutover or APEX installation.
+Remaining: Neither original database writes nor automatic keyboard routing
+are enabled. Installed APEX execution and business acceptance remain open.
+
 ## [0.60.0] - 2026-12-21
 
 ### [feature] Share a read-only query preview across repeated form actions

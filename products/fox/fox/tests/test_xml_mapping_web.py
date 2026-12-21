@@ -48,7 +48,8 @@ def installed_compiler(monkeypatch, tmp_path):
 
 def prepare(client, documents=None):
     c, root, pid = client
-    upload(c, pid, [('order.xml', source())] if documents is None else documents)
+    if documents != []:
+        upload(c, pid, [('order.xml', source())] if documents is None else documents)
     response = c.get(f'/api/projects/{pid}/xml-mapping')
     assert response.status_code == 200, response.text
     assessment = response.json()
@@ -79,6 +80,34 @@ def finish(client, documents=None):
     completed = c.get(f"/api/projects/{pid}/xml-mapping/runs/{run['id']}").json()
     assert completed['state'] == 'GENERATED', completed
     return c, root, pid, body, completed
+
+
+@pytest.mark.parametrize('attach',[False,True])
+def test_bound_query_request_and_action_history(client, attach):
+    from test_query_action import example
+    docs, filename, ddl = example()
+    # The XML contains staging DML and requires hosted preparation provenance.
+    # Model that existing server-side handoff, then upload only the attachment.
+    import time
+    from fox import development_source, source_history
+    c, root, pid = client
+    prepared = development_source.preserve_development_source(*docs[0])
+    doc = prepared['document']
+    canonical = json.dumps(prepared['receipt'],sort_keys=True,separators=(',',':'),ensure_ascii=False)
+    with connection(root)() as db:
+        db.execute('BEGIN IMMEDIATE')
+        owner = db.execute('SELECT owner FROM projects WHERE id=?',(pid,)).fetchone()[0]
+        db.execute('INSERT INTO source_redaction_receipts VALUES(?,?,?,?,?,?,?)',
+                   (pid,doc['name'],doc['sha256'],canonical,jobs.sha(canonical.encode()),owner,time.time()))
+        source_history.publish_upload(db,pid,[doc],time.time(),owner)
+    c, _, pid, _, run = finish(client, [(filename,ddl)] if attach else [])
+    ticket, = run['query_actions']
+    assert ticket == dict(preview=9100,page=9200 if attach else None,filename=filename,
+                          tables=['ORDERS','LOCATIONS','WORKSET'],reason=None if attach else 'MISSING_CONTRACT')
+    assert run['unsupported_units']==3 and run['generated_units']==0
+    assert not run['runtime_verified'] and not run['business_behavior_accepted']
+    assert c.get(f'/api/projects/{pid}/xml-mapping').json()['runs']==[run]
+    assert jobs.sha(c.get(run['download_url']).content)==run['package_sha256']
 
 
 def test_auth_origin_and_cross_owner(client):

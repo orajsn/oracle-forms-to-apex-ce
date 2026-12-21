@@ -188,6 +188,29 @@ def checked_output(c, root, run, *, interface_csv=False):
                 key=group['key_item'], callers=len(group['callers']), clear=group['pattern']['clear'],
                 projected=len(group['pattern']['projection']), visible=len(group['visible_columns']),
                 filters=len(group['pattern']['filters'])))
+    if 'query_actions_sha256' in metadata:
+        raw = files['fox-package/query-actions.json']
+        actions = json.loads(raw)
+        if (sha(raw) != metadata['query_actions_sha256'] or actions['schema_version'] != 1
+                or actions['source_binding'] != snapshot['source_binding'] or 'query_previews' not in details):
+            raise ValueError('Saved query action evidence changed.')
+        details['query_actions'] = []
+        for g, ticket in zip(receipt['groups'], actions['groups'], strict=True):
+            op = g['operation_id']
+            filename = f'fox-query-{op[:20]}.sql'
+            done = ticket['status']=='session_action_generated'
+            page = ticket.get('page_id')
+            if (ticket['operation_id']!=op or ticket['callers']!=g['callers']
+                    or ticket['requirements']['filename']!=filename
+                    or any(ticket[k] is not False for k in ('whole_trigger_converted','original_reads',
+                           'original_writes','original_commits','automatic_keyboard_dispatch'))
+                    or any(by_id[c['unit']]['target'].get('action_page')!=page for c in g['callers'])
+                    or (done and (type(page) is not int or not 9200<=page<9300
+                        or ticket['page_file'] not in files or ticket['runtime_verified'] is not False))
+                    or (not done and (ticket['status']!='preview_only' or page is not None))):
+                raise ValueError('Inconsistent query action evidence.')
+            details['query_actions'].append(dict(preview=g['page_id'],page=page,filename=filename,
+                reason=ticket.get('reason'),tables=ticket['requirements']['tables']))
     if 'supporting_inputs' in metadata:
         evidence = json.loads(files[xml_supporting_inputs.MEMBER])
         changes = [r for r in evidence['declaration_changes'] if all(len(r[k]) <= 1000 for k in ('kind','target','routine','source'))]

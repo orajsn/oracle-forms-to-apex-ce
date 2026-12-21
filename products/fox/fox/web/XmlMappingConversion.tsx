@@ -62,6 +62,15 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
   {!outputOnly&&<><fieldset className="fw-confirmations"><legend>Before you generate</legend><label className="fw-check"><input type="checkbox" checked={termsAccepted} disabled={busy||posting||unknown} onChange={e=>setTermsAccepted(e.target.checked)}/>I agree to process these files on the FOX server and generate a partial APEX package using synthetic data.</label></fieldset><button type="button" aria-label="Generate APEX package" aria-busy={posting} disabled={busy||posting||loading||unknown||!overview?.available||!termsAccepted||Boolean(active)} onClick={()=>void start()}>{posting?'Checking source and preparing the package…':'Generate APEX package'}</button></>}
   <h3>Saved mapping runs</h3>{!loading&&runs.length===0&&<p>No mapping runs reported for this project.</p>}
   {runs.map(run=>{const url=safeDownload(run,projectId,source.source_hash,source.selected_source_set_id);return <article className="xml-mapping-run" key={run.id}><div className="fw-detail-heading"><strong>{mappingLabel(run.state)}</strong><span className="fw-badge fw-neutral">{run.current_source?'Current source':'Earlier source'}</span></div><p>{run.message}</p>
+  {run.query_actions?.map(a=><section key={a.preview} className="fw-notice">
+   {a.page!==null?<><strong>Run query {a.page} generated</strong>
+    <p>Open Run query on the report. It joins two test tables and replaces your private results. Shared updates and keyboard events still need review.</p></>:<>
+    <strong>{a.reason==='MISSING_CONTRACT'?'To run the join, add table definitions':'Check the query definitions'}</strong>
+    <p>Ask the database owner for {a.tables.join(', ')}. No records needed. Confirm whether other users need to see the results.</p>
+    <details><summary>Setup for preview {a.preview}</summary>
+     <p>See query-actions.json in the package. Attach <code>{a.filename}</code> with its header and column definitions, then generate again. Status: {a.reason?.replaceAll('_',' ').toLowerCase()}.</p>
+    </details></>}
+  </section>)}
   {run.query_previews?.map(q=><section key={q.page} className="fw-notice query-preview" aria-label={'Query preview '+q.page}>
    <strong>{q.callers} repeated query actions share one read-only preview</strong>
    <p>On report page {q.entry}, open <b>Query preview {q.page}</b>. Enter {q.key} and select Refresh results. A blank key shows no rows.</p>

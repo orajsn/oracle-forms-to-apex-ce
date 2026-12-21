@@ -21,7 +21,8 @@ export type CheckboxDrafts = {
  durable_synthetic_save:false; customer_table_writes:false; runtime_verified:false; business_accepted:false;
 };
 export type QueryPreview = {page:number;entry:number;key:string;callers:number;clear:'delete'|'truncate';projected:number;visible:number;filters:number};
-export type MappingRun = {query_previews?:QueryPreview[];checkbox_drafts?:CheckboxDrafts;rate_field_coverage?:RateFieldCoverage;parent_rates?:ParentRates;rate_numbers?:RateNumbers;supporting_inputs?:SupportingInputs;saved_source_binding?:string;id:string;request_id:string|null;project_id:string;source_hash:string;selected_source_set_id:string|null;state:'QUEUED'|'PROCESSING'|'GENERATED'|'ATTENTION';message:string;created:number;updated:number;format_validated:boolean;generated_units:number|null;unsupported_units:number|null;total_units:number|null;download_url:string|null;package_sha256:string|null;current_source:boolean;runtime_verified:false;business_behavior_accepted:false;conversion_profile:'xml-mapping-v1';item_validation_summary?:{wired:number;partial:number;encoded_only:number}|null;interface_summary?:{records:number;csv_available:boolean;json_available:boolean;detail_limited:boolean;size_limited:boolean}|null;synthetic_save_summary?:{screens:number;before_write_events:number}|null;lookup_summary?:{generated_lookup_handlers:number;original_reads_enabled:false}|null;buffer_summary?:{record_validation_flows:number}|null;policy_summary?:{rules_generated_unwired:number}|null;context_summary?:{relations_generated:number;relations_not_converted:number;assignments_generated_unwired:number}|null;gap_summary?:Record<GapCategory,number>|null;gaps_available?:boolean;gaps?:MappingGap[];discrepancies?:Discrepancies|null};
+type QueryAction = {preview:number;page:number|null;filename:string;tables:string[];reason:string|null};
+export type MappingRun = {query_actions?:QueryAction[];query_previews?:QueryPreview[];checkbox_drafts?:CheckboxDrafts;rate_field_coverage?:RateFieldCoverage;parent_rates?:ParentRates;rate_numbers?:RateNumbers;supporting_inputs?:SupportingInputs;saved_source_binding?:string;id:string;request_id:string|null;project_id:string;source_hash:string;selected_source_set_id:string|null;state:'QUEUED'|'PROCESSING'|'GENERATED'|'ATTENTION';message:string;created:number;updated:number;format_validated:boolean;generated_units:number|null;unsupported_units:number|null;total_units:number|null;download_url:string|null;package_sha256:string|null;current_source:boolean;runtime_verified:false;business_behavior_accepted:false;conversion_profile:'xml-mapping-v1';item_validation_summary?:{wired:number;partial:number;encoded_only:number}|null;interface_summary?:{records:number;csv_available:boolean;json_available:boolean;detail_limited:boolean;size_limited:boolean}|null;synthetic_save_summary?:{screens:number;before_write_events:number}|null;lookup_summary?:{generated_lookup_handlers:number;original_reads_enabled:false}|null;buffer_summary?:{record_validation_flows:number}|null;policy_summary?:{rules_generated_unwired:number}|null;context_summary?:{relations_generated:number;relations_not_converted:number;assignments_generated_unwired:number}|null;gap_summary?:Record<GapCategory,number>|null;gaps_available?:boolean;gaps?:MappingGap[];discrepancies?:Discrepancies|null};
 export type MappingOverview = {project_id:string;source_hash:string;selected_source_set_id:string|null;source_binding:string|null;catalog_sha256:string;available:boolean;reason:string|null;source_count:number|null;code_unit_count:number|null;scope_notice:string;runs:MappingRun[]};
 const record=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
 const hash=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -108,6 +109,23 @@ export function parseRun(value:unknown,source:SourceBinding,expectedId?:string,e
    total+=g.callers;pages.add(g.page);
   }
   if(!integer(value.unsupported_units)||total>value.unsupported_units)return null;
+ }
+ if(value.query_actions!==undefined){
+  const actions=value.query_actions, previews=value.query_previews;
+  if(!Array.isArray(actions)||!Array.isArray(previews)||actions.length!==previews.length)return null;
+  const used=new Set<number>();
+  for(const [i,a] of actions.entries()){
+   if(!record(a)||!exactKeys(a,['preview','page','filename','tables','reason'])||
+      a.preview!==previews[i].page||typeof a.filename!=='string'||!/^fox-query-[a-f0-9]{20}\.sql$/.test(a.filename)||
+      !Array.isArray(a.tables)||a.tables.length!==3||
+      !a.tables.every((t:unknown)=>typeof t==='string'&&/^[A-Z][A-Z0-9_$#]{0,127}(?:\.[A-Z][A-Z0-9_$#]{0,127})?$/.test(t)))return null;
+   if(a.page===null){
+    if(typeof a.reason!=='string'||!/^[A-Z_]{1,64}$/.test(a.reason))return null;
+   }else{
+    if(a.reason!==null||!integer(a.page)||a.page<9200||a.page>=9300||used.has(a.page))return null;
+    used.add(a.page);
+   }
+  }
  }
  if(value.rate_field_coverage!==undefined){
   const r=value.rate_field_coverage;

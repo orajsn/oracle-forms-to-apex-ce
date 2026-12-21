@@ -159,6 +159,10 @@ def classify_gaps(packet, chunks, coverage):
                 action += ' Verify the scoped deletes on ' + ' and '.join(requirements['delete_tables']) + '.'
             if requirements['requests_database_commit']:
                 message += ' The trigger requests a database commit before it deletes matching child rows.'
+        elif reason == 'session_refresh_adapted':
+            category = 'engine_context'
+            message = f"Run query {row['action_page']} joins synthetic inputs and replaces private results, not shared rows."
+            action = 'Verify keyboard routing, commit requirements, concurrent readers and failure recovery against the source.'
         elif reason == 'synthetic_refresh_partial':
             category = 'engine_context'
             message = f"Query preview {row['preview_page']} filters prejoined synthetic rows by key. It never clears a shared table or commits."

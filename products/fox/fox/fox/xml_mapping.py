@@ -205,7 +205,7 @@ def mapping_catalog():
     rules.append(("fox.query.synthetic-refresh", "Repeated item query keys, one proven block and complete restricted refresh grammar.",
                   "A key-bound report over prejoined synthetic rows; the shared stage is not modified.",
                   "Original joins, table clearing, transaction boundaries and event timing require review."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 32,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 33,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -216,6 +216,7 @@ def mapping_catalog():
                                 "xml_supporting_inputs.py", "intake.py",
                                 "forms_facts.py", "forms_understanding_packet.py", "forms_blueprint.py", "forms_mapping_gaps.py", "forms_relation_plan.py", "forms_assignment_plan.py", "forms_policy_plan.py", "forms_order_rules.py", "forms_buffer_plan.py", "forms_discrepancies.py", "forms_lookup_plan.py", "forms_guarded_query.py", "forms_session_defaults.py", "forms_manifest_filter.py", "forms_record_entry.py", "forms_draft_policy.py", "forms_synthetic_save.py", "forms_lov_return.py", "forms_master_detail.py", "forms_detail_clear.py", "forms_item_validation.py", "forms_draft_providers.py", "forms_interface_inventory.py", "forms_approval_plan.py", "forms_approval_action.py",
                                 "forms_staged_query_plan.py", "forms_staged_query.py", "forms_query_refresh.py", "forms_query_preview.py",
+                                "forms_query_contract.py", "forms_query_action.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
                                 "forms_item_entry_workflow.py", "forms_gap_requirements.py",
@@ -1223,7 +1224,7 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             source_adapters[uid] = (operation, reason)
     ordered = {op["source_unit_id"]: op for op in order_receipt["generated_operations"]}
     from .forms_query_preview import attach as attach_query_previews
-    refresh_units = attach_query_previews(documents, packet, chunks, trace, files)
+    refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting)
     coverage = deepcopy(coverage)
     for row in coverage:
         uid = row["source_unit_id"]
@@ -1281,6 +1282,8 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             if row["status"] == "generated_wired_adapted" or row.get("encoding_status") or uid in staged_units:
                 raise ValueError("Two mappings claim the same repeated query key.")
             row.update(reason="synthetic_refresh_partial", preview_page=refresh_units[uid]["page_id"])
+            if "action_page" in refresh_units[uid]:
+                row.update(reason="session_refresh_adapted", action_page=refresh_units[uid]["action_page"])
         if uid in staged_units:
             if row["status"] == "generated_wired_adapted" or row.get("encoding_status") == "generated_unwired":
                 raise ValueError("Two mappings claim the same staging trigger.")
@@ -1645,10 +1648,17 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             b'No source unit is counted as converted by this partial adapter. Oracle compilation, installed APEX behavior '
             b'and business acceptance remain unverified.\n')
     if refresh_units:
+        metadata["query_actions_sha256"] = _sha(files["fox-package/query-actions.json"])
+        files["fox-package/README.md"] += (
+            b"\n## Two-input query actions\nSee query-actions.json for each exact schema request or generated Run query page. "
+            b"Only after confirming private replacement, supply its header and three normalized CREATE TABLE declarations "
+            b"as the named SQL attachment. No data or executable scripts. Use VARCHAR2(n BYTE or CHAR), NUMBER or DATE. "
+            b"Run query needs the empty input tables from supporting-schema.sql, synthetic rows and DBMS_LOCK access. "
+            b"It replaces the entire private collection on success, not shared rows. Original commits and key events are not ported.\n")
         metadata["query_refresh_sha256"] = _sha(files["fox-package/query-refresh.json"])
         files["fox-package/README.md"] += (
             b"\n## Repeated query keys\nOpen Query preview on the source report. Enter a key and refresh. "
-            b"Use prejoined synthetic rows only. The application does not clear or populate a staging table, "
+            b"The preview uses prejoined synthetic rows only. It does not clear or populate a staging table, "
             b"execute source SQL, or commit. Check query-refresh.json for ordered column mappings, exact callers, "
             b"outer join, predicates and unresolved schema ownership. No whole trigger is counted as converted.\n")
     metadata["apex_members"] = _apex_members(files)

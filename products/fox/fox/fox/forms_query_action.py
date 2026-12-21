@@ -1,0 +1,165 @@
+"""A typed two-input join. No supplied statement or physical identifier runs."""
+import re
+
+from forms2apex.native_buffer import _expand_groups
+from .forms_manifest_filter import _canonical, _sha
+from .forms_query_contract import ContractError, require, requirement, resolve
+
+MEMBER = 'fox-package/query-actions.json'
+
+
+def _inputs(proof, suffix):
+    sources, ddl, refs = [], [], {}
+    used = set(proof['owners'])
+    for side in ('left','right'):
+        table = proof[side]
+        alias = side[0].upper()
+        physical = 'FOX_Q' + alias + '_' + suffix
+        columns, lines = {}, []
+        for col, decl in proof['tables'][table].items():
+            if col not in used:
+                continue
+            new = 'C%03d' % (len(columns)+1)
+            columns[col] = new
+            refs[col] = alias + '.' + new
+            lines.append('  ' + new + ' ' + decl['type'] + (' NOT NULL' if decl['required'] else ''))
+        ddl.append('CREATE TABLE ' + physical + ' (\n' + ',\n'.join(lines) + '\n);')
+        sources.append(dict(source=table,table=physical,columns=columns))
+    return sources, refs, ('\n'.join(ddl)+'\n').encode()
+
+
+def _select(q, sources, refs, item):
+    key, optional = refs[q['key']], refs[q['optional_join']['right']]
+    terms = [key + ' = :' + item]
+    for f in q['filters']:
+        col = refs[f['source']]
+        if f['op']=='not_null':
+            terms.append(col + ' IS NOT NULL')
+        else:
+            require(f['op']=='equals' and re.fullmatch('[A-Za-z0-9_]{1,32}',f['value']), 'FILTER')
+            terms.append(col + " = '" + f['value'] + "'")
+    return ('SELECT ' + ', '.join(refs[p['source']] + f' AS V{i}' for i,p in enumerate(q['projection'],1))
+            + '\nFROM ' + sources[0]['table'] + ' L LEFT JOIN ' + sources[1]['table']
+            + ' R ON ' + key + ' = ' + optional + '\nWHERE ' + '\nAND '.join(terms))
+
+
+def _report_sql(fields, slots, collection):
+    columns, values = [], []
+    for field in fields:
+        name = slots[field['source_column']]
+        dtype = field['data_type']
+        target = {'VARCHAR2':'VARCHAR2(4000)', 'DATE':'TIMESTAMP', 'NUMBER':'NUMBER'}[dtype]
+        columns.append(f"{name} {target} PATH '$.{name}' ERROR ON ERROR")
+        expr = f'CAST(j.{name} AS DATE)' if dtype=='DATE' else f'j.{name}'
+        values.append(expr + ' AS ' + field['column'])
+    return ('SELECT ' + ', '.join(values) + "\nFROM apex_collections c, JSON_TABLE(c.clob001, '$' COLUMNS ("
+            + ', '.join(columns) + ")) j\nWHERE c.collection_name = '" + collection + "'")
+
+def _process(select, report, collection, item, key_type):
+    maximum, semantics = re.fullmatch(r'VARCHAR2\(([0-9]+) (CHAR|BYTE)\)',key_type).groups()
+    length = 'lengthb' if semantics=='BYTE' else 'length'
+    return f"""declare
+  l_status integer;
+  l_count integer := 0;
+  l_size number := 0;
+  l_nls integer;
+  l_name constant varchar2(80) := '{collection}';
+begin
+  if :APP_USER is null or upper(:APP_USER) in ('NOBODY','APEX_PUBLIC_USER')
+     or :APP_SESSION is null or :APP_ID is null then
+    raise_application_error(-20061,'Sign in before refreshing.');
+  end if;
+  if :{item} is null or {length}(:{item}) > {maximum} or lengthb(:{item}) > 4000 then
+    raise_application_error(-20061,'Enter a valid query key. Prior results retained.');
+  end if;
+  select count(*) into l_nls from nls_session_parameters
+    where (parameter='NLS_COMP' and value='BINARY') or (parameter='NLS_SORT' and value='BINARY');
+  if l_nls<>2 then raise_application_error(-20061,'Binary comparison settings required.'); end if;
+  l_status := dbms_lock.request(id=>dbms_utility.get_hash_value(
+    'FOX_JOIN:'||:APP_ID||':'||:APP_SESSION||':'||l_name,0,1073741823),
+    lockmode=>6,timeout=>0,release_on_commit=>true);
+  if nvl(l_status,-1)<>0 then
+    raise_application_error(-20061,'Refresh busy. Retry after it finishes.');
+  end if;
+  savepoint fox_join_refresh;
+  begin
+    if apex_collection.collection_exists(p_collection_name=>l_name) then
+      for old_row in (select seq_id from apex_collections where collection_name=l_name) loop
+        apex_collection.delete_member(p_collection_name=>l_name,p_seq=>old_row.seq_id);
+      end loop;
+    else
+      apex_collection.create_collection(p_collection_name=>l_name);
+    end if;
+    for rec in (select json_object(q.* returning clob) payload from (
+{select}
+    ) q) loop
+      l_count := l_count + 1;
+      l_size := l_size + dbms_lob.getlength(rec.payload);
+      if l_count>5000 or dbms_lob.getlength(rec.payload)>1048576 or l_size>16777216 then
+        raise_application_error(-20061,'Result exceeds private capacity. Prior results retained.');
+      end if;
+      apex_collection.add_member(p_collection_name=>l_name,p_clob001=>rec.payload);
+    end loop;
+    for checked_row in ({report}) loop
+      null;
+    end loop;
+  exception when others then
+    rollback to fox_join_refresh;
+    raise;
+  end;
+end;"""
+
+
+def _controls(code):
+    return _expand_groups(f'''    process run-joined-query (
+        name: Replace private query results
+        type: executeCode
+        source {{ plsqlCode:
+                ```plsql
+{chr(10).join('                ' + line for line in code.splitlines())}
+                ```
+        }}
+        execution {{ sequence: 10
+            point: processing }}
+        serverSideCondition {{ type: requestIsContainedInValue
+            value: FOX_RUN_JOIN }}
+    )
+''')
+
+
+def build(group, supporting, occupied, files, render, append, mapping, target):
+    op, q = group['operation_id'], group['pattern']
+    fields = group['visible_columns']
+    ticket = dict(operation_id=op,callers=group['callers'],requirements=requirement(op,q),
+                  whole_trigger_converted=False,original_reads=False,original_writes=False,
+                  original_commits=False,automatic_keyboard_dispatch=False)
+    try:
+        proof = resolve(op,q,supporting,fields)
+        page = next((p for p in range(9200,9300) if p not in occupied),None)
+        require(page is not None,'PAGE_CAPACITY')
+        suffix = _sha(_canonical([op,proof['schema_sha256']]))[:20].upper()
+        collection = 'FOX_JOIN_' + suffix
+        inputs, refs, ddl = _inputs(proof,suffix)
+        item = f'P{page}_KEY'
+        select = _select(q,inputs,refs,item)
+        slots = {p['destination']:f'V{i}' for i,p in enumerate(q['projection'],1)}
+        report = _report_sql(fields, slots, collection)
+        code = _process(select,report,collection,item,proof['key_type'])
+        require(len(code.encode())<30000 and len(report.encode())<30000,'PROCESS_CAPACITY')
+        output, button, _ = render(page,q,None,mapping,fields,target,len(group['callers']),
+                                    action=(report,_controls(code)))
+        entry = group['entry']
+        amended = append(files[entry].decode(),button)
+    except ContractError as error:
+        ticket.update(status='preview_only',reason=str(error))
+        return ticket
+    file = f'pages/p{page:05d}-fox_join_{page}.apx'
+    files[file], files[entry] = output, amended
+    files['fox-package/supporting-schema.sql'] += b'\n' + ddl
+    occupied.add(page)
+    ticket.update(status='session_action_generated',page_id=page,page_file=file,
+                  setup_sha256=_sha(ddl),schema_sha256=proof['schema_sha256'],
+                  entry=entry,inputs=inputs,key_item=item,collection=collection,
+                  projection_slots=slots,select_sql=select,report_sql=report,
+                  scope='synthetic_inputs_private_replacement',runtime_verified=False)
+    return ticket
