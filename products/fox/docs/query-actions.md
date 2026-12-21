@@ -192,6 +192,29 @@ runs the shared routine. Check the saved result and `routing` in
   be mistaken for a successful refresh. Test two browser sessions and two
   overlapping submissions in one session separately.
 
+## Key field length check
+
+In 0.66.0 the key field can appear alongside the shared origins under one
+narrow condition: its own Execute Query trigger must first reject an exact
+character count and then perform the same parsed refresh. FOX checks the
+module, block, key item and full expression. A supported rejection consists
+of a LENGTH equality against a positive integer, two literal messages and
+FORM_TRIGGER_FAILURE. The messages become one generic APEX validation
+error. Their exact wording is not copied into the generated page.
+
+For example, if only the key field rejects a length of four, try ABC, ABCD
+and ABCDE. ABCD must stop before locking or replacing the private results
+for that field. The same value from another origin must not trigger this
+rejection. Independent size and character rules still apply to every choice.
+The comparison uses characters, not bytes. The new origin is bound to its
+own source unit and recorded separately as key_guard in query-actions.json;
+the original shared caller count and mapping remain unchanged.
+
+An ambiguous key reference, duplicate handler, nonliteral message, extra
+effect or changed refresh must not gain a route. Other Forms events and
+database transaction semantics remain unresolved. This source increment
+does not change previously generated packages or installed applications.
+
 ## Refresh guard
 
 For two-input Run query pages generated from 0.63.1 onward, use the exact

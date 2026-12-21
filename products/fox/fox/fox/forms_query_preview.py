@@ -6,6 +6,7 @@ from .forms_manifest_filter import _report, _canonical, _sha
 from .forms_query_refresh import _need, _bind, parse_refresh, MEMBER
 from .forms_behavior_plan import _source_objects
 from . import forms_query_action as actions
+from .forms_query_key_guard import find_guard
 from .forms_query_origin import describe, key_checks, key_expression
 
 
@@ -40,6 +41,9 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
                 'No shared writes, Forms keyboard events or original commits are reproduced.')
     if action:
         text += ' Choose the original field before submitting. Other field handlers are not included.'
+        if action[2]:
+            text += (f" Only the key field choice rejects exactly {action[2]} characters. "
+                     "Other choices retain the shared query rules.")
     if key_checks(policy,item)==['1=0']:
         text += ' Key format unresolved. This preview cannot return rows.'
     else:
@@ -154,7 +158,14 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
             key_item=mapping[query['key']]['source_item_name'],
             original_reads=False,original_writes=False,original_join=False,commit=False,
             whole_trigger_converted=False))
-        ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing)
+        guard = find_guard(query,routing,groups,by_id,objects,block)
+        ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing, guard)
+        if 'key_guard' in ticket:
+            extra=ticket['key_guard']
+            links[extra['unit']]=dict(operation_id=ident,native_page=ticket['page_file'],
+                action_page=ticket['page_id'],source_unit_id=extra['unit'],
+                source_unit_sha256=extra['source_unit_sha256'],reject_characters=extra['reject_characters'],
+                whole_source_unit_converted=False,plan_member=actions.MEMBER)
         tickets.append(ticket)
         for caller in callers:
             links[caller['unit']]=dict(operation_id=ident,native_page=file,page_id=page,

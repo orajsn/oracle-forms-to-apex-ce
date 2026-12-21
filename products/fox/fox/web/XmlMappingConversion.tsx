@@ -72,7 +72,7 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
    {a.routing&&<div>
     <strong>Query key: {run.query_previews?.find(p=>p.page===a.preview)?.key}</strong>
     <p>{!a.routing.maximum||a.routing.maximum>4000||a.routing.semantics==='UNSUPPORTED'||a.routing.case==='UNSUPPORTED'?'Check the field format before querying.':<>Limit: {a.routing.maximum} {a.routing.semantics==='BYTE'?'bytes':a.routing.semantics==='CHAR'?'characters':'single-byte characters until the length rule is confirmed'}. {a.routing.case!=='PRESERVE'&&<>Use ASCII input. FOX matches in {a.routing.case.toLowerCase()}case.</>}</>}</p>
-    {a.routing.other_handlers>0&&<p>{a.routing.other_handlers} other Execute Query {a.routing.other_handlers===1?'handler is':'handlers are'} separate. {a.routing.key_other_handler&&'The key field itself runs different code.'}</p>}
+    {a.routing.other_handlers>0&&<p>{a.routing.other_handlers} other Execute Query {a.routing.other_handlers===1?'handler is':'handlers are'} separate. {a.key_reject_length!==undefined?<>Only the key field choice rejects exactly {a.key_reject_length} characters before refreshing. Other fields keep their own rules.</>:a.routing.key_other_handler&&'The key field itself runs different code.'}</p>}
    </div>}
    {a.page!==null?<><strong>Run query {a.page} generated</strong>
     <p>Open Run query on the report. It joins two test tables and replaces your private results. Shared updates and keyboard events still need review.</p></>:<>

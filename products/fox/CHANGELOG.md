@@ -239,6 +239,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.66.0] - 2026-12-21
+
+### [feature] Preserve a separate key-field rejection before a shared query
+
+Impact: The key field can now be selected when its only difference is a
+supported exact character-length rejection before the same refresh.
+Change: Bind that additional choice to its own source identity and check
+the rejection before the lock or any row change. Keep the original group
+and its tokens unchanged. Preserve unresolved transaction and event gaps.
+Verification: SQLcl validated both real source regenerations. One has the
+extra field choice; the other remains separate. Shared queries and all 77
+previous origins matched the prior packages. In 108 read-only Oracle predicate
+checks only the expected key choice and length pair was rejected. The targeted
+suite passed 209 tests and the browser fixture passed. See
+[scope](docs/query-actions.md#key-field-length-check).
+Delivery: Source only. No installed handler or public release change.
+
 ## [0.65.1] - 2026-12-21
 
 ### [fix] Accept real APEX application IDs on the download card

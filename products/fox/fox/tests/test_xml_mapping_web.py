@@ -82,10 +82,7 @@ def finish(client, documents=None):
     return c, root, pid, body, completed
 
 
-@pytest.mark.parametrize('attach',[False,True])
-def test_bound_query_request_and_action_history(client, attach):
-    from test_query_action import example
-    docs, filename, ddl = example()
+def publish_prepared_fixture(client, docs):
     # The XML contains staging DML and requires hosted preparation provenance.
     # Model that existing server-side handoff, then upload only the attachment.
     import time
@@ -100,6 +97,26 @@ def test_bound_query_request_and_action_history(client, attach):
         db.execute('INSERT INTO source_redaction_receipts VALUES(?,?,?,?,?,?,?)',
                    (pid,doc['name'],doc['sha256'],canonical,jobs.sha(canonical.encode()),owner,time.time()))
         source_history.publish_upload(db,pid,[doc],time.time(),owner)
+
+
+def test_key_field_guard_reaches_saved_output(client):
+    from test_query_key_guard import sample
+    publish_prepared_fixture(client, sample(rename=True))
+    c, _, pid, _, run = finish(client, [])
+    ticket, = run['query_actions']
+    assert ticket['key_reject_length']==4 and ticket['routing']['key_other_handler']
+    assert not ticket['routing']['key_in_group']
+    assert run['query_previews'][0]['callers']==2
+    assert run['unsupported_units']==3 and run['generated_units']==0
+    assert c.get(f'/api/projects/{pid}/xml-mapping').json()['runs']==[run]
+    assert jobs.sha(c.get(run['download_url']).content)==run['package_sha256']
+
+
+@pytest.mark.parametrize('attach',[False,True])
+def test_bound_query_request_and_action_history(client, attach):
+    from test_query_action import example
+    docs, filename, ddl = example()
+    publish_prepared_fixture(client,docs)
     c, _, pid, _, run = finish(client, [(filename,ddl)] if attach else [])
     ticket, = run['query_actions']
     assert ticket == dict(preview=9100,page=9200,filename=filename,

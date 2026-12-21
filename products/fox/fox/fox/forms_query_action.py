@@ -58,7 +58,7 @@ def _report_sql(fields, slots, collection):
     return ('SELECT ' + ', '.join(values) + "\nFROM apex_collections c, JSON_TABLE(c.clob001, '$' COLUMNS ("
             + ', '.join(columns) + ")) j\nWHERE c.collection_name = '" + collection + "'")
 
-def _process(select, report, collection, item, key_type, policy, origin_guard, guard_table):
+def _process(select, report, collection, item, key_type, policy, origin_guard, guard_table, rejection):
     form_guard = ' AND '.join(key_checks(policy,item))
     value = key_expression(policy,item)
     maximum, semantics = re.fullmatch(r'VARCHAR2\(([0-9]+) (CHAR|BYTE)\)',key_type).groups()
@@ -85,6 +85,7 @@ begin
   if {origin_guard} then
     raise_application_error(-20061,'Choose a field listed for this query. Prior results retained.');
   end if;
+  {rejection}
   savepoint fox_join_refresh;
   begin
     begin
@@ -141,7 +142,7 @@ def _controls(code):
 ''')
 
 
-def build(group, supporting, occupied, files, render, append, mapping, target, routing):
+def build(group, supporting, occupied, files, render, append, mapping, target, routing, guard=None):
     op, q = group['operation_id'], group['pattern']
     fields = group['visible_columns']
     ticket = dict(routing=routing,operation_id=op,callers=group['callers'],requirements=requirement(op,q),
@@ -179,16 +180,27 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         item = f'P{page}_KEY'
         policy = routing['key_policy']
         require(key_checks(policy,item)!=['1=0'],'KEY_POLICY')
-        origin_guard, control = selector(routing,page,suffix)
+        rejection = ''
+        if guard:
+            try:
+                origin_guard,control=selector(dict(routing,origins=routing['origins']+[guard]),page,suffix)
+            except ContractError:
+                guard=None
+        if not guard:
+            origin_guard,control=selector(routing,page,suffix)
+        else:
+            rejection = f"""if :P{page}_ORIGIN = '{guard['token']}' and length({key_expression(policy,item)}) = {guard['reject_characters']} then
+    raise_application_error(-20061,'This field rejects keys of exactly {guard['reject_characters']} characters. Prior results retained.');
+  end if;"""
         select = _select(q,inputs,refs,item,policy)
         slots = {p['destination']:f'V{i}' for i,p in enumerate(q['projection'],1)}
         report = _report_sql(fields, slots, collection)
-        code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard,guard_table)
+        code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard,guard_table,rejection)
         require(len(code.encode())<30000 and len(report.encode())<30000,'PROCESS_CAPACITY')
         if inferred:
             seed = prototype.sample(group,proof,inputs,select,key_expression(policy,item),files)
         output, button, _ = render(page,q,None,mapping,fields,target,len(group['callers']),
-                                    action=(report,control+_controls(code)),policy=policy,inferred=inferred)
+                                    action=(report,control+_controls(code),guard and guard['reject_characters']),policy=policy,inferred=inferred)
         entry = group['entry']
         amended = append(files[entry].decode(),button)
     except ContractError as error:
@@ -203,6 +215,8 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
                   entry=entry,inputs=inputs,key_item=item,collection=collection,
                   projection_slots=slots,select_sql=select,report_sql=report,
                   scope='synthetic_inputs_private_replacement',runtime_verified=False)
+    if guard:
+        ticket['key_guard']=guard
     if inferred:
         prototype.attach(files,ticket,group,proof,seed)
     return ticket

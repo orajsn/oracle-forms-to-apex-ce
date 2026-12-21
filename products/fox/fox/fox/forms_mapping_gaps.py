@@ -159,6 +159,11 @@ def classify_gaps(packet, chunks, coverage):
                 action += ' Verify the scoped deletes on ' + ' and '.join(requirements['delete_tables']) + '.'
             if requirements['requests_database_commit']:
                 message += ' The trigger requests a database commit before it deletes matching child rows.'
+        elif reason == 'guarded_key_partial':
+            category = 'engine_context'
+            message = (f"On Run query {row['action_page']}, choosing the key field rejects exactly "
+                       f"{row['reject_characters']} characters before replacing private results.")
+            action = 'Check source messages, validation order, keyboard routing and shared transaction behavior.'
         elif reason == 'session_refresh_adapted':
             category = 'engine_context'
             message = f"Run query {row['action_page']} joins synthetic inputs and replaces private results, not shared rows."

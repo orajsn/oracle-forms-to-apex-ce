@@ -1,9 +1,9 @@
 {
-  "version": "0.65.1",
+  "version": "0.66.0",
   "released_on": "2026-12-21",
-  "title": "Download SQL for large APEX application IDs",
+  "title": "Keep key-field query validation separate",
   "changes": [
-    "The output screen accepts full-size APEX application IDs when a conventional export is ready. Other count limits are unchanged."
+    "A recognized key-field length rejection is enforced only when that field is selected. Unsupported key handlers remain separate and shared choices keep their previous behavior."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

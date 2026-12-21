@@ -22,7 +22,7 @@ export type CheckboxDrafts = {
 };
 export type QueryPreview = {page:number;entry:number;key:string;callers:number;clear:'delete'|'truncate';projected:number;visible:number;filters:number};
 type QueryRouting = {maximum:number|null;semantics:string;case:string;other_handlers:number;key_in_group:boolean;key_other_handler:boolean};
-type QueryAction = {inferred?:true;request_file?:string;routing?:QueryRouting;preview:number;page:number|null;filename:string;tables:string[];reason:string|null};
+type QueryAction = {key_reject_length?:number;inferred?:true;request_file?:string;routing?:QueryRouting;preview:number;page:number|null;filename:string;tables:string[];reason:string|null};
 export type SqlState={state:'available'|'queued'|'building'|'attention'}|{state:'ready';app_id:number;apex_version:string;sha256:string;sample:boolean};
 export function parseSqlState(v:unknown):SqlState|null{
  if(!record(v)||typeof v.state!=='string')return null;
@@ -122,7 +122,7 @@ export function parseRun(value:unknown,source:SourceBinding,expectedId?:string,e
   if(!Array.isArray(actions)||!Array.isArray(previews)||actions.length!==previews.length)return null;
   const used=new Set<number>();
   for(const [i,a] of actions.entries()){
-   if(!record(a)||!exactKeys(a,['preview','page','filename','tables','reason',...(a.routing===undefined?[]:['routing']),...(a.request_file===undefined?[]:['request_file']),...(a.inferred===undefined?[]:['inferred'])])||
+   if(!record(a)||!exactKeys(a,['preview','page','filename','tables','reason',...(a.routing===undefined?[]:['routing']),...(a.request_file===undefined?[]:['request_file']),...(a.inferred===undefined?[]:['inferred']),...(a.key_reject_length===undefined?[]:['key_reject_length'])])||
       a.preview!==previews[i].page||typeof a.filename!=='string'||!/^fox-query-[a-f0-9]{20}\.sql$/.test(a.filename)||
       !Array.isArray(a.tables)||a.tables.length!==3||
       !a.tables.every((t:unknown)=>typeof t==='string'&&/^[A-Z][A-Z0-9_$#]{0,127}(?:\.[A-Z][A-Z0-9_$#]{0,127})?$/.test(t)))return null;
@@ -137,6 +137,8 @@ export function parseRun(value:unknown,source:SourceBinding,expectedId?:string,e
        !integer(r.other_handlers)||r.other_handlers<0||typeof r.key_in_group!=='boolean'||
        typeof r.key_other_handler!=='boolean'||(r.key_other_handler&&(r.key_in_group||!r.other_handlers)))return null;
    }
+   if(a.key_reject_length!==undefined&&(!integer(a.key_reject_length)||a.key_reject_length<1||a.key_reject_length>4000||
+       a.page===null||!record(a.routing)||a.routing.key_other_handler!==true||a.routing.key_in_group!==false))return null;
    if(a.page===null){
     if(typeof a.reason!=='string'||!/^[A-Z_]{1,64}$/.test(a.reason))return null;
    }else{

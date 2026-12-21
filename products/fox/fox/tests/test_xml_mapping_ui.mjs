@@ -55,9 +55,10 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
   await page.getByRole('button',{name:'Refresh mapping status'}).click();
   await page.getByText(label).waitFor();
  }
- await page.evaluate(()=>Object.assign(window.f.runs[0].query_actions[0],{page:9200,reason:null}));
+ await page.evaluate(()=>Object.assign(window.f.runs[0].query_actions[0],{page:9200,reason:null,key_reject_length:7}));
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByText('Run query 9200 generated').waitFor();
+ await page.getByText(/Only the key field choice rejects exactly 7 characters/).waitFor();
  await page.evaluate(()=>{window.f.runs[0].query_actions[0].inferred=true;});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByText('Prototype generated · Inferred tables').waitFor();

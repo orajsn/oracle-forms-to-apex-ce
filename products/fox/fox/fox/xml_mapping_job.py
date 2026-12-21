@@ -232,6 +232,20 @@ def checked_output(c, root, run, *, interface_csv=False):
                 if ([{k:o[k] for k in ('unit','item','line')} for o in origins] != g['callers']
                         or route['key_in_group'] is not any(o['item']==key for o in origins)):
                     raise ValueError('Saved query origin does not match its source field.')
+                if 'key_guard' in ticket:
+                    guard=ticket['key_guard']
+                    unit=by_id[guard['unit']]
+                    limit=guard['reject_characters']
+                    if (not done or route['key_in_group'] or guard['item']!=key or guard['unit'] in seen
+                            or type(limit) is not int or not 1<=limit<=4000
+                            or unit['source_unit_sha256']!=guard['source_unit_sha256']
+                            or unit['target']['operation_id']!=op or unit['target']['native_page']!=ticket['page_file']
+                            or unit['target']['reject_characters']!=limit
+                            or unit['status']=='generated_wired_adapted'
+                            or any(o['token']==guard['token'] for o in origins)):
+                        raise ValueError('Inconsistent guarded key evidence.')
+                    seen.add(guard['unit'])
+                    details['query_actions'][-1]['key_reject_length']=limit
                 details['query_actions'][-1]['routing'] = dict(
                     **route['key_policy'], key_in_group=route['key_in_group'],
                     other_handlers=sum(o['event']=='KEY-EXEQRY' for o in route['other_events']),

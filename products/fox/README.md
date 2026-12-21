@@ -1,5 +1,9 @@
 # FOX: Form to APEX
 
+**Key-specific query checks (0.66.0):** When the source proves that only
+one field rejects a particular key length, the generated action checks
+that field separately. [Scope and limitations](docs/query-actions.md#key-field-length-check).
+
 **APEX SQL (0.65.1):** With the SQL builder configured, open Output and
 choose **Prepare APEX SQL** once. Download the application SQL and matching
 setup scripts from the same run. [Setup and recovery](docs/apex-sql.md).

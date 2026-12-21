@@ -205,7 +205,7 @@ def mapping_catalog():
     rules.append(("fox.query.synthetic-refresh", "Repeated item query keys, one proven block and complete restricted refresh grammar.",
                   "A key-bound report over prejoined synthetic rows; the shared stage is not modified.",
                   "Original joins, table clearing, transaction boundaries and event timing require review."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 37,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 38,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -216,7 +216,7 @@ def mapping_catalog():
                                 "xml_supporting_inputs.py", "intake.py",
                                 "forms_facts.py", "forms_understanding_packet.py", "forms_blueprint.py", "forms_mapping_gaps.py", "forms_relation_plan.py", "forms_assignment_plan.py", "forms_policy_plan.py", "forms_order_rules.py", "forms_buffer_plan.py", "forms_discrepancies.py", "forms_lookup_plan.py", "forms_guarded_query.py", "forms_session_defaults.py", "forms_manifest_filter.py", "forms_record_entry.py", "forms_draft_policy.py", "forms_synthetic_save.py", "forms_lov_return.py", "forms_master_detail.py", "forms_detail_clear.py", "forms_item_validation.py", "forms_draft_providers.py", "forms_interface_inventory.py", "forms_approval_plan.py", "forms_approval_action.py",
                                 "forms_staged_query_plan.py", "forms_staged_query.py", "forms_query_refresh.py", "forms_query_preview.py",
-                                "forms_query_contract.py", "forms_query_action.py", "forms_query_origin.py",
+                                "forms_query_contract.py", "forms_query_action.py", "forms_query_origin.py", "forms_query_key_guard.py",
                                 "forms_query_metadata.py", "query_metadata.sql", "forms_query_prototype.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
@@ -1282,8 +1282,12 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
         if uid in refresh_units:
             if row["status"] == "generated_wired_adapted" or row.get("encoding_status") or uid in staged_units:
                 raise ValueError("Two mappings claim the same repeated query key.")
-            row.update(reason="synthetic_refresh_partial", preview_page=refresh_units[uid]["page_id"])
-            if "action_page" in refresh_units[uid]:
+            if "reject_characters" in refresh_units[uid]:
+                row.update(reason="guarded_key_partial",action_page=refresh_units[uid]["action_page"],
+                           reject_characters=refresh_units[uid]["reject_characters"])
+            elif "action_page" not in refresh_units[uid]:
+                row.update(reason="synthetic_refresh_partial", preview_page=refresh_units[uid]["page_id"])
+            else:
                 row.update(reason="session_refresh_adapted", action_page=refresh_units[uid]["action_page"])
         if uid in staged_units:
             if row["status"] == "generated_wired_adapted" or row.get("encoding_status") == "generated_unwired":
