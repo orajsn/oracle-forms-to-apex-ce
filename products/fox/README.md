@@ -1,5 +1,9 @@
 # FOX: Form to APEX
 
+**APEX SQL (0.65.0):** With the SQL builder configured, open Output and
+choose **Prepare APEX SQL** once. Download the application SQL and matching
+setup scripts from the same run. [Setup and recovery](docs/apex-sql.md).
+
 **Prototype mode by default (0.64.0):** For supported repeated queries,
 upload the FMB without DDL. FOX generates private synthetic inputs, a sample
 script and an ordered mapping CSV. [Run the prototype](docs/query-actions.md).

@@ -821,6 +821,10 @@ def public_run(c, root, run, current_hash=None, current_sid=None):
         result['current_source'] = run['source_hash'] == current_hash and snapshot['selected_source_set_id'] == current_sid
         if run['state'] == 'GENERATED':
             _, checked = checked_output(c, root, run)
+            from .apex_sql import status
+            export=status(c,root,run,checked['package_sha256'])
+            if export is not None:
+                result['apex_sql']=export
             result.update(checked, format_validated=True,
                 download_url=f"/api/projects/{run['project']}/xml-mapping/runs/{run['id']}/download")
     except (ValueError, OSError, KeyError, TypeError, RuntimeError):

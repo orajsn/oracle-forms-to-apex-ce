@@ -14,6 +14,24 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  // Old same-source GET returns after successful POST; it must never erase the result.
  await page.evaluate(()=>{window.f.mode='delayedget';const buttons=[...document.querySelectorAll('button')];buttons.find(x=>x.textContent==='Refresh mapping status').click();window.f.mode='normal';buttons.find(x=>x.textContent==='Generate APEX package').click();});await page.waitForFunction(()=>Boolean(window.f.releaseGet));await page.getByText('Synthetic saved run').waitFor();await page.evaluate(()=>window.f.releaseGet());await page.waitForTimeout(50);assert.equal(await page.getByText('Synthetic saved run').count(),1);assert.equal(await page.evaluate(()=>window.f.posts),1);assert.deepEqual(await page.evaluate(()=>({scope:window.f.lastBody.approved_synthetic_scope,processing:window.f.lastBody.approved_local_source_processing,hash:window.f.lastBody.source_hash,sid:window.f.lastBody.selected_source_set_id})),{scope:true,processing:true,hash,sid});await page.getByText('Runtime verification: not reported · Business behavior: not accepted',{exact:true}).waitFor();assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).getAttribute('href'),`/api/projects/${pid}/xml-mapping/runs/${rid}/download`);
  await page.screenshot({path:path.join(output,'mapping-desktop.png'),fullPage:true});await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await page.screenshot({path:path.join(output,'mapping-mobile.png'),fullPage:true});
+ // SQL availability is run-specific. A ZIP link alone never implies a conventional export.
+ await page.evaluate(()=>{window.f.runs=[{...window.run('123e4567-e89b-42d3-a456-426614174000'),apex_sql:{state:'available'}}]});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByRole('button',{name:'Prepare APEX SQL'}).waitFor();
+ assert.equal(await page.getByRole('link',{name:'Download APEX SQL'}).count(),0);
+ await page.evaluate(()=>{window.f.runs[0].apex_sql={state:'ready',app_id:123,sha256:'f'.repeat(64),sample:true,apex_version:'26.1.6'}});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ const sql=page.getByRole('link',{name:'Download APEX SQL',exact:true});
+ await sql.waitFor();
+ assert.equal(await sql.getAttribute('href'),'/api/projects/'+pid+'/xml-mapping/runs/'+rid+'/apex-sql/application.sql');
+ await page.getByText('1. Download schema SQL').waitFor();
+ await page.getByText('2. Download sample data SQL').waitFor();
+ await page.screenshot({path:path.join(output,'conventional-sql.png'),fullPage:true});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await page.evaluate(()=>{window.f.runs[0].apex_sql={state:'attention'}});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText(/SQL preparation needs operator review/).waitFor();
+ assert.equal(await sql.count(),0);
  // Shared refresh summaries belong only to a validated, still-partial run.
  await page.evaluate(()=>{window.f.runs=[{...window.run('123e4567-e89b-42d3-a456-426614174000'),generated_units:1,unsupported_units:2,query_previews:[{page:9100,entry:1,key:'ORDER_NO',callers:2,clear:'truncate',projected:9,visible:4,filters:2}]}]});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();

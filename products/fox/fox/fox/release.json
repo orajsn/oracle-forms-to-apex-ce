@@ -1,9 +1,9 @@
 {
-  "version": "0.64.0",
+  "version": "0.65.0",
   "released_on": "2026-12-21",
-  "title": "Generate runnable prototypes without customer DDL",
+  "title": "Prepare conventional APEX SQL from a saved run",
   "changes": [
-    "Supported repeated queries now infer isolated test tables, provide synthetic starter data and expose a provisional mapping for later customer review. Explicit schema and shared-stage decisions remain authoritative."
+    "On configured servers, select Prepare APEX SQL to create an isolated build app and download its Oracle SQL export. Matching schema and sample scripts are separate."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

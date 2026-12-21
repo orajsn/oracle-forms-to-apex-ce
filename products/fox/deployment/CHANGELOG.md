@@ -4,6 +4,15 @@ These revisions apply only to independently pinned deployment tools outside the
 measured application bundle. They do not rename or replace a FOX application
 release, image, installation or historical inspection.
 
+## [application 0.65.0] - 2026-12-21
+
+### [feature] Opt in to a separate SQL export worker
+
+An optional, operator-owned adapter enables explicit conventional APEX
+export requests. The normal ZIP path does not import an app. Builds run in
+a separate process, never through a download request. The builder requires
+private configuration; it is disabled by default. No controller pin changed.
+
 ## [application 0.63.0] - 2026-12-21
 
 ### [fix] Carry the query dictionary template alongside its reader

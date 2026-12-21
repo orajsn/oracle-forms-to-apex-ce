@@ -230,6 +230,21 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.65.0] - 2026-12-21
+
+### [feature] Prepare a conventional application SQL file from Output
+Impact: With a configured builder, users can explicitly prepare the saved
+run for APEX App Builder, then download the application SQL repeatedly
+alongside its own schema and optional sample data. APEXlang stays available.
+Change: Claim each request once, check ownership and package integrity,
+and bind the Oracle export to its build ID and exact validated input.
+An interrupted build needs review, never automatic reimport.
+Verification: API checks cover ownership, repeat requests, tampering and
+interrupted attempts. Browser fixtures cover available, ready and attention
+states. A live import is a separate verification step.
+Remaining: Building creates a test application, not a customer deployment.
+Run supporting objects in a clean schema before using the application.
+
 ## [0.64.0] - 2026-12-21
 
 ### [feature] Generate query prototypes without a DBA handoff

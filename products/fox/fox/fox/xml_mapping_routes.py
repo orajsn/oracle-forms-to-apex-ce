@@ -8,6 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from . import source_history, xml_mapping_job as jobs
 from .forms_native_plan import POLICY_ID
+from . import apex_sql as exports
+
+
+class ExportRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    package_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+    create_build_app: StrictBool
 
 
 class MappingRequest(BaseModel):
@@ -146,6 +153,43 @@ def attach_xml_mapping_routes(app, *, root, db, project, fresh=False):
         if payload is None:
             raise HTTPException(404, 'This saved run has no interface CSV.')
         return payload
+
+    @app.post('/api/projects/{pid}/xml-mapping/runs/{rid}/apex-sql', status_code=202)
+    def prepare_sql(pid: str, rid: str, body: ExportRequest, request: Request):
+        project(request,pid)
+        if fresh or not body.create_build_app:
+            raise HTTPException(409,'Explicit build approval is required.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            run=get_run(c,pid,rid)
+            try:
+                return exports.submit(c,root,run,body.package_sha256)
+            except (ValueError,OSError,TypeError,KeyError,RuntimeError):
+                raise HTTPException(409,'SQL preparation is unavailable. Refresh the saved output.') from None
+
+    @app.get('/api/projects/{pid}/xml-mapping/runs/{rid}/apex-sql/{member}')
+    def download_sql(pid: str, rid: str, member: str, request: Request):
+        project(request,pid)
+        choices={'application.sql':None,'supporting-schema.sql':exports.SCHEMA,'sample-data.sql':exports.SAMPLE}
+        if member not in choices:
+            raise HTTPException(404,'File not found.')
+        with db() as c:
+            c.execute('BEGIN')
+            run=get_run(c,pid,rid)
+            try:
+                package,summary=jobs.checked_output(c,root,run)
+                raw,proof=exports.read_ready(c,root,run,summary['package_sha256'])
+                name='f'+str(proof['app_id'])+'.sql'
+                if choices[member]:
+                    from .prototype_export_only import _members
+                    raw=_members(package)[choices[member]]
+                    name=rid+'-'+member
+            except (ValueError,OSError,TypeError,KeyError,RuntimeError):
+                raise HTTPException(409,'A verified SQL export is not available.') from None
+        return Response(raw,media_type='application/octet-stream',headers={
+            'Content-Disposition':f'attachment; filename="{name}"',
+            'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+            'X-FOX-SHA256':jobs.sha(raw)})
 
     @app.get('/api/projects/{pid}/xml-mapping/runs/{rid}/download')
     def mapping_download(pid: str, rid: str, request: Request):

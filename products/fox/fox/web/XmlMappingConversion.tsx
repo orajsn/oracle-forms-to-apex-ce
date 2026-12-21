@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import type {SourceBinding} from './projectConversion';
 import {activeMapping,mappingCount,mappingLabel,safeDownload,parseOverview,parseRun,mappingStorageKey,type MappingOverview,type MappingRun} from './xmlMappingPresentation';
 import './xmlMapping.css';
+import ApexSqlDownload from './ApexSqlDownload';
 import XmlMappingDiscrepancies from './XmlMappingDiscrepancies';
 
 type Props={projectId:string;source:SourceBinding;busy:boolean;outputOnly?:boolean;onFenceChange?:(fenced:boolean)=>void};
@@ -63,6 +64,7 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
   {!outputOnly&&<><fieldset className="fw-confirmations"><legend>Before you generate</legend><label className="fw-check"><input type="checkbox" checked={termsAccepted} disabled={busy||posting||unknown} onChange={e=>setTermsAccepted(e.target.checked)}/>I agree to process these files on the FOX server and generate a partial APEX package using synthetic data.</label></fieldset><button type="button" aria-label="Generate APEX package" aria-busy={posting} disabled={busy||posting||loading||unknown||!overview?.available||!termsAccepted||Boolean(active)} onClick={()=>void start()}>{posting?'Checking source and preparing the package…':'Generate APEX package'}</button></>}
   <h3>Saved mapping runs</h3>{!loading&&runs.length===0&&<p>No mapping runs reported for this project.</p>}
   {runs.map(run=>{const url=safeDownload(run,projectId,source.source_hash,source.selected_source_set_id);return <article className="xml-mapping-run" key={run.id}><div className="fw-detail-heading"><strong>{mappingLabel(run.state)}</strong><span className="fw-badge fw-neutral">{run.current_source?'Current source':'Earlier source'}</span></div><p>{run.message}</p>
+  {url&&run.apex_sql&&<ApexSqlDownload key={run.id} run={run} zip={url} disabled={busy||posting||unknown||loading||Boolean(active)}/>}
   {run.query_actions?.map(a=><section key={a.preview} className="fw-notice">
    {a.inferred&&<><strong>Prototype generated · Inferred tables</strong>
     <p>Install supporting-schema.sql and sample-data.sql in a test schema. Open Run query {a.page}, choose a field and try A (two matches), B (one) or Z (none).</p>

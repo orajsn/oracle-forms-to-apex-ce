@@ -1,0 +1,51 @@
+# Conventional APEX application download
+
+Open a project, select **Output**, then choose **Prepare APEX SQL** on a
+validated current run. This creates a separate application in the configured
+build workspace. It does not install an application in a customer database.
+Wait for **Download APEX SQL** or reopen the saved result later. Use the
+original ZIP for mapping details, not as the App Builder SQL file.
+
+## Import into a fresh test workspace
+
+1. Download the schema and, if offered, sample data from the same result.
+   Review them first. In an empty test parsing schema, run the schema once,
+   then the sample script and commit only on success. Do not replay setup in
+   a schema containing any of these objects. A source can be reused across
+   projects, so some table names can overlap.
+2. Use **Download APEX SQL** to save the single application export. In APEX
+   App Builder, choose **Import**, upload that file and select the intended
+   parsing schema and a fresh application ID. Do not overwrite another app
+   or run an export against its original build ID.
+3. Check authentication, sample queries and any remaining source gaps.
+   SQL export does not certify business behavior, target privileges or
+   compatibility with every release. The displayed version is the origin.
+
+## Operator contract
+
+By default no builder is enabled and existing ZIP delivery is unchanged.
+The export-preview launcher accepts an optional absolute `sql_export_builder`
+path to a trusted Python adapter in the private instance secure directory,
+owned by the operator with permissions 0600. The worker runs it with the
+absolute per-run apex-sql directory. Never accept a browser-supplied target,
+file path, ID, SQL script, workspace, or connection. No credentials belong
+in public UI configuration.
+
+The immutable request binds project, run, source and package. The worker
+takes native application members only. An operator adapter checks the
+target, transfers native.zip and trusted runtime code into a new private
+directory in its build runner and launches deployment/build_apex_sql.py
+with the verified native SHA-256 and a unique job identity. The supplied
+lab helper is pinned to its test environment, not a customer installer.
+The adapter writes application.sql plus build.json (app_id, native_sha256,
+sql_sha256, compiled_sha256 and apex_version). The application export
+is captured through SQLcl after an independently validated APEXlang import.
+The site does not execute uploaded scripts, create missing business tables,
+or provide customers with build workspace access.
+
+Once claimed, an interrupted build is never automatically repeated. Check
+the retained request, SQLcl intent, confirmation, alias and workspace under
+operator control. Do not delete a reservation or silently reimport. A stale
+or tampered result blocks SQL delivery without destroying the original ZIP.
+Preserve all post-cutover data when rolling back. Build app cleanup requires
+separate approval. Monitor app counts and storage.

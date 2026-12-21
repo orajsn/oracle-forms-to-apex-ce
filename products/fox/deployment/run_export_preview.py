@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 FIELDS={'schema_version','instance_root','product_root','api_port',
         'ui_credentials_file','design_profile_file','sqlcl_path','forms'}
-OPTIONAL_FIELDS={'public_origin'}
+OPTIONAL_FIELDS={'public_origin','sql_export_builder'}
 
 
 def public_origin(value):
@@ -88,6 +88,13 @@ def configuration(path):
     if 'public_origin' in value:value['public_origin']=public_origin(value['public_origin'])
     for key in ('instance_root','product_root','ui_credentials_file','design_profile_file','sqlcl_path'):
         value[key]=absolute(value[key])
+    if 'sql_export_builder' in value:
+        adapter=absolute(value['sql_export_builder'])
+        if (not adapter.is_file() or adapter.stat().st_uid!=os.getuid()
+                or stat.S_IMODE(adapter.stat().st_mode)!=0o600 or adapter.suffix!='.py'
+                or adapter.parent!=value['instance_root']/'secure'):
+            raise ValueError('Use a private, operator-owned SQL builder under secure/.')
+        value['sql_export_builder']=adapter
     root,product=value['instance_root'],value['product_root']
     if not root.is_dir() or not product.is_dir():raise ValueError('Existing instance and packaged product directories are required.')
     if os.name=='posix' and (root.stat().st_uid!=os.getuid() or stat.S_IMODE(root.stat().st_mode)!=0o700):
@@ -131,6 +138,9 @@ def launch_plan(value,credentials,*,environ=None,python=None):
         commands.append(('forms',[python,'-m','fox.hosted_forms_worker','--queue-root',str(root/'forms-queue'),
             '--oracle-home',str(value['forms']['oracle_home']),'--java-home',str(value['forms']['java_home']),
             '--temp-root',str(root/'forms-tmp'),'--poll-seconds','2']))
+    if 'sql_export_builder' in value:
+        env['FOX_SQL_ENABLED']='1'
+        commands.append(('sql',[python,'-B','-m','fox.apex_sql',str(value['sql_export_builder'])]))
     return env,commands
 
 
@@ -163,7 +173,7 @@ def run(path):
                     stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT))
             print(json.dumps({'status':'STARTED','delivery_mode':'apexlang_package',
                 'services':[name for name,_ in commands],'pids':[p.pid for p in children],
-                'origin':env['FOX_PUBLIC_ORIGIN'],'database_runtime_services_started':False}),flush=True)
+                'origin':env['FOX_PUBLIC_ORIGIN'],'database_runtime_services_started':'sql_export_builder' in value}),flush=True)
             while not stopping:
                 if any(child.poll() is not None for child in children):
                     raise RuntimeError('An export-preview service exited. Inspect its private log before restarting.')
