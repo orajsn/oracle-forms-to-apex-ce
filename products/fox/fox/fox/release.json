@@ -1,10 +1,9 @@
 {
-  "version": "0.73.0",
+  "version": "0.74.0",
   "released_on": "2026-12-21",
-  "title": "Recognize the project and navigate generated query pages",
+  "title": "See which buttons and fields call a routine",
   "changes": [
-    "New query pages use readable headings, explain empty results and include Back to report.",
-    "With the matching export builder, safe project titles replace the technical build name. Application IDs and aliases stay unique."
+    "Review the calling field or button, check package and library evidence, then add readable definitions or leave the behavior for review."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

@@ -120,6 +120,57 @@ def _name(tokens, index):
     return "".join(parts), end
 
 
+def review_calls(facts, chunks):
+    """Yield inert call candidates from this document's decoded code units.
+
+    Reuse the register lexer, not the short identifier pattern in the original
+    inventory. Keep the full owner prefix, ignore SQL (+) and declarations,
+    and never turn an ambiguous or truncated token stream into a file request.
+    """
+    if not chunks:
+        return
+    units = {u['id']: u for u in facts['code_units']}
+    remaining, tokens_left = MAX_SCAN_CHARACTERS, MAX_TOKENS
+    for chunk in chunks:
+        unit = units.get(chunk['code_unit_id'])
+        if not unit or unit['kind'] not in ('Trigger', 'ProgramUnit', 'Item'):
+            continue
+        text = chunk['text']
+        if (len(text) > remaining or not tokens_left or chunk['sha256'] != unit['sha256']
+                or _sha(text.encode('utf-8')) != unit['sha256']):
+            continue
+        remaining -= len(text)
+        try:
+            decoded, _ = decode_control_entities(text)
+        except UnsupportedBehavior:
+            continue
+        tokens, errors = _lex(decoded, tokens_left)
+        tokens_left -= len(tokens)
+        if errors:
+            continue
+        seen = set()
+        for index, token in enumerate(tokens):
+            if token[0] != 'word':
+                continue
+            previous = tokens[index-1][1].upper() if index else None
+            if previous in {'.', '@', ':', 'PROCEDURE', 'FUNCTION', 'END', 'FROM',
+                            'JOIN', 'UPDATE', 'INTO', 'USING', 'TABLE', 'DELETE', 'CURSOR'}:
+                continue
+            name, end = _name(tokens, index)
+            if end >= len(tokens) or len(name) > 255 or '@' in name or '"' in name or name.count('.') > 2:
+                continue
+            name = name.upper()
+            if name in _SYNTAX or name in seen:
+                continue
+            if tokens[end][1] == '(':
+                if [t[1] for t in tokens[end+1:end+3]] == ['+', ')']:
+                    continue
+            elif not (tokens[end][1]==';' and previous in {None, ';', 'BEGIN', 'THEN', 'ELSE', 'LOOP'}):
+                continue
+            seen.add(name)
+            yield unit['owner_id'], name
+
+
 class _Positions:
     def __init__(self, text):
         self.line_starts = [0] + [m.end() for m in re.finditer(r"\r\n|\r|\n", text)]

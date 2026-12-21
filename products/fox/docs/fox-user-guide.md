@@ -40,6 +40,28 @@ follow the page number in README.txt. Try A, B and Z for two, one and zero
 matches. A generated package, a tested workflow and business acceptance are
 three different outcomes. The sample does not verify a customer's data model.
 
+## Example: the Approve button
+
+Suppose the **APPROVE** button in **ORDERS** references
+`ORDER_API.APPROVE_ORDER`. In the form review, search for the button
+or routine. Use the evidence to decide what to request:
+
+| What FOX finds | What you can do |
+| --- | --- |
+| No matching package | Ask the application owner whether this is a database package. If so, request its readable specification and body. |
+| Only the specification | Ask the database owner for its body (.pkb or SQL). |
+| Only the body | Ask for its specification (.pks or SQL). |
+| Both parts, but the named routine is not confirmed | Check the package owner, version and exact routine name. |
+| Both parts name the routine | Review its parameters, side effects and expected outcome. A name match is not proof the button works. |
+| A Forms built-in | Check the expected APEX interaction. Do not request a custom package for the built-in. |
+
+Use **Add supporting files** and **Upload and review** to check the new
+selection. A readable PLD with the same name as an attached library can
+also supply a candidate declaration. FOX does not execute uploaded code.
+The list is a bounded static scan, not a complete call graph. If the
+definition is unavailable, keep the behavior on the review list and
+continue with a supported prototype. Test business behavior separately.
+
 ## Other configured conversion routes
 
 The following controls and limits apply to the separate native or connected

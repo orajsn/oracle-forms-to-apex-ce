@@ -19,6 +19,9 @@ from .forms_mapping_gaps import CATEGORIES
 from .forms_discrepancies import validate_discrepancies
 from .forms_gap_requirements import valid_gap_requirements
 from . import xml_supporting_inputs
+from .forms_interface_inventory import review_calls, _PLATFORM
+from .forms_discrepancies import FORMS_APIS
+from .intake import _package_routine_index, _routine_declarations
 
 PROFILE = 'xml-mapping-v1'
 APPROVAL = 'xml_mapping_local_consent:'
@@ -95,7 +98,7 @@ def read_file(root, path, maximum=20_000_000):
     return raw
 
 
-def _form_review(packet, supporting, source_hash):
+def _form_review(packet, supporting, source_hash, *, chunks=None):
     """Bounded display projection of parsed facts, not executable dependencies.
 
     A matching module or PLD filename is source-presence evidence only. Database
@@ -114,6 +117,12 @@ def _form_review(packet, supporting, source_hash):
             modules.append((entry, module))
     libraries = Counter(Path(row['name']).stem.casefold() for row, _ in supporting
                         if Path(row['name']).suffix.lower() == '.pld')
+    # Checked project-local declarations, not filenames or executable source.
+    routines = _package_routine_index([row for row, _ in supporting])
+    library_routines = defaultdict(set)
+    for row, _ in supporting:
+        if Path(row['name']).suffix.lower() == '.pld':
+            library_routines[Path(row['name']).stem.upper()].update(_routine_declarations(row['text']))
 
     def presence(count):
         return 'present' if count == 1 else 'ambiguous' if count else 'not_supplied'
@@ -125,8 +134,85 @@ def _form_review(packet, supporting, source_hash):
         facts = entry['facts']
         objects = {obj['id']: obj for obj in facts['objects']}
         counts, references = defaultdict(Counter), defaultdict(set)
+        calls = defaultdict(set)
+        local_units, attached = defaultdict(set), defaultdict(set)
         for obj in facts['objects']:
             counts[obj['module_id']][obj['kind']] += 1
+            if obj['kind'] == 'ProgramUnit' and identifier(obj['name']):
+                local_units[obj['module_id']].add(obj['name'].upper())
+        for dep in facts['dependencies']:
+            owner = objects.get(dep['source_id'])
+            if dep['kind'] == 'library' and owner and identifier(dep['name']):
+                name = dep['name']
+                if Path(name).suffix.lower() in {'.pll', '.pld'}:
+                    name = Path(name).stem
+                attached[owner['module_id']].add(name.upper())
+
+        def ancestry(owner):
+            block = item = event = unit = None
+            button = False
+            ancestor = owner
+            for _ in range(129):
+                if ancestor is None:
+                    break
+                key = ancestor['kind']
+                if key == 'Block' and block is None:
+                    block = identifier(ancestor['name'])
+                elif key == 'Item' and item is None:
+                    item = identifier(ancestor['name'])
+                    button = bool(item and (ancestor.get('item_type') or '').replace(' ', '').upper() == 'PUSHBUTTON')
+                elif key == 'Trigger' and event is None:
+                    event = identifier(ancestor['name'])
+                elif key == 'ProgramUnit' and unit is None:
+                    unit = identifier(ancestor['name'])
+                ancestor = objects.get(ancestor['parent_id'])
+            return block, item, event, button, unit
+
+        for source_id, name in review_calls(facts, chunks):
+            owner = objects.get(source_id)
+            if (owner is None or identifier(name) is None
+                    or not re.fullmatch(r'[A-Z][A-Z0-9_$#]*(?:\.[A-Z][A-Z0-9_$#]*){0,2}', name)):
+                continue
+            module_id = owner['module_id']
+            block, item, event, button, unit = ancestry(owner)
+            parts = name.split('.')
+            target, member = name.rsplit('.', 1) if len(parts) > 1 else (None, name)
+            namespace = parts[0]
+            if len(parts) == 3 and namespace == 'SYS' and parts[1].startswith(('DBMS_', 'UTL_')):
+                namespace = parts[1]
+            builtin = (name in FORMS_APIS or namespace in {
+                'FTREE', 'TEXT_IO', 'TEXT_IO2', 'WEB', 'OLE2', 'ORA_FFI', 'TOOL_ENV',
+                'STANDARD', 'SQL', 'SYSTEM', 'GLOBAL', 'PARAMETER'}
+                or namespace.startswith(('DBMS_', 'UTL_')))
+            if builtin:
+                if not button:
+                    continue
+                evidence = 'forms_builtin' if name in FORMS_APIS else 'platform_candidate'
+            elif target:
+                # An explicit owner is part of the identity. Never suffix-match
+                # SCHEMA.PKG to PKG, or infer packages from .pks/.pkb filenames.
+                spec = routines.get((target, 'package'))
+                body = routines.get((target, 'package_body'))
+                if spec is not None and body is not None:
+                    evidence = 'declarations' if member in spec and member in body else 'member_unconfirmed'
+                elif spec is not None:
+                    evidence = 'spec_only'
+                elif body is not None:
+                    evidence = 'body_only'
+                elif target in local_units[module_id]:
+                    evidence = 'local_unit'
+                else:
+                    evidence = 'package_unknown'
+            elif name in local_units[module_id]:
+                evidence = 'local_unit'
+            elif name in _PLATFORM:
+                continue
+            elif any(name in library_routines[lib] for lib in attached[module_id]):
+                evidence = 'library_candidate'
+            else:
+                # A lexical unqualified name is not evidence of a missing file.
+                continue
+            calls[module_id].add((name, block, item, event, button, unit, evidence))
 
         def add(source_id, kind, name, status):
             name = identifier(name)
@@ -170,7 +256,7 @@ def _form_review(packet, supporting, source_hash):
             elif link['relation'] in {'master_block', 'detail_block'}:
                 add(link['source_id'], 'relation', name,
                     'present' if link['status'] == 'resolved' else 'review')
-        indexes[entry['source']['name']] = counts, references
+        indexes[entry['source']['name']] = counts, references, calls
 
     def priority(row):
         kind, name, status, block, item, event = row
@@ -181,12 +267,19 @@ def _form_review(packet, supporting, source_hash):
     result = []
     for entry, module in sorted(modules, key=lambda pair: (
             pair[0]['source']['name'], pair[1]['kind'], pair[1]['name'] or '', pair[1]['id']))[:16]:
-        counts, references = indexes[entry['source']['name']]
+        counts, references, calls = indexes[entry['source']['name']]
         count = counts[module['id']]
         rows = sorted(references[module['id']], key=priority)
+        # Input/reference bounds limit dedup storage; only 200 safe labels leave
+        # the API, with package candidates and affected buttons first.
+        sites = sorted(calls[module['id']], key=lambda row: (
+            row[6] not in {'package_unknown', 'spec_only', 'body_only', 'member_unconfirmed', 'declarations'},
+            not row[4], row[0], row[1] or '', row[2] or '', row[3] or '', row[5] or '', row[6]))
         result.append(dict(file=entry['source']['name'], name=identifier(module['name']), kind=module['kind'],
             blocks=count['Block'], items=count['Item'], triggers=count['Trigger'], reference_count=len(rows),
-            references=[dict(zip(('kind', 'name', 'status', 'block', 'item', 'event'), row)) for row in rows[:200]]))
+            references=[dict(zip(('kind', 'name', 'status', 'block', 'item', 'event'), row)) for row in rows[:200]],
+            call_review=dict(total=len(sites), sites=[dict(zip(
+                ('name', 'block', 'item', 'event', 'button', 'unit', 'evidence'), row)) for row in sites[:200]])))
     return dict(source_binding=packet['source_binding'], source_hash=source_hash,
                 total=len(modules), modules=result)
 
@@ -205,7 +298,7 @@ def source_state(c, pid, *, include_review=False):
             'catalog_sha256': xml_mapping.mapping_catalog()['catalog_sha256'],
             'source_count': len(sources), 'code_unit_count': len(chunks)}
     if include_review:
-        state['form_review'] = _form_review(packet, supporting, state['source_hash'])
+        state['form_review'] = _form_review(packet, supporting, state['source_hash'], chunks=chunks)
     return state, sources, documents
 
 

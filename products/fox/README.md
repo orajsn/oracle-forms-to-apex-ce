@@ -1,5 +1,9 @@
 # FOX: Form to APEX
 
+**Where a routine is used (0.74.0):** Before generation, see the calling
+button, field or program unit and check whether supplied package files
+name the expected routine. [Example: the Approve button](docs/fox-user-guide.md#example-the-approve-button).
+
 **Generated application (0.73.0):** New query pages use safe field
 prompts, show a result count or a no-match message, and link back to
 the source report. The matching export builder keeps supported project

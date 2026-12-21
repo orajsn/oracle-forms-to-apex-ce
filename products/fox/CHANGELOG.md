@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.74.0] - 2026-12-21
+
+### [feature] Find the routine behind a button or field
+
+Impact: Search by caller or routine before generating a prototype. See
+which package part to request or which action the form owner should review.
+Change: Keep owner-qualified names, detect calls without parentheses,
+and compare the current selection's declaration evidence. Distinguish
+Forms actions, local units and attached library candidates from package
+references. A declaration does not grant execution or prove conversion.
+Delivery: Source only. No hosted upgrade, target import or external processing.
+Verification: Isolated API and browser scenarios, corrected source versions,
+two retained Forms inventories and no-argument/quoted/comment cases.
+Remaining: Bounded static review, up to 200 displayed entries per module.
+Dynamic targets, overload resolution and runtime behavior need separate review.
+
 ## [0.73.0] - 2026-12-21
 
 ### [improvement] Recognize the project and return from generated queries

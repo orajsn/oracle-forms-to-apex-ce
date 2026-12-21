@@ -163,6 +163,83 @@ def test_form_review_bounds_and_duplicate_targets(client):
     assert all(m['reference_count']==202 and len(m['references'])==200 for m in review['modules'])
 
 
+def test_routine_review_recovers_by_exact_declaration_not_filename(client):
+    from test_dependency_guidance import form, spec, body
+    raw=form('BEGIN ORDER_API.APPROVE_ORDER; END;')['text'].replace(
+        'Block Name="ORDERS"', 'Block Name="ORDERS" DatabaseBlock="true"')
+    c,root,pid,initial,_=prepare(client,[('source.xml',raw.encode())])
+    base=f'/api/projects/{pid}/xml-mapping'
+    def check(view, expected):
+        assert view['available'] and not view['runs']
+        assert view['source_binding']==initial['source_binding']
+        assert view['form_review']['source_hash']==view['source_hash']
+        module,=view['form_review']['modules']
+        assert module['call_review']=={'total':1,'sites':[dict(name='ORDER_API.APPROVE_ORDER',
+            block='ORDERS',item='APPROVE',button=True,event='WHEN-BUTTON-PRESSED',
+            unit=None,evidence=expected)]}
+        assert 'BEGIN ORDER_API' not in json.dumps(view)
+    check(initial,'package_unknown')
+    # Neither a similarly named file, a comment nor a different project confirms this call.
+    unrelated=new_project(c)
+    upload(c,unrelated,[(f['name'],f['text'].encode()) for f in (spec(),body())])
+    check(c.get(base).json(),'package_unknown')
+    hashes={initial['source_hash']}
+    for f, expected in [
+        (dict(name='order_api.pks',text='-- CREATE PACKAGE ORDER_API AS PROCEDURE APPROVE_ORDER; END;'),'package_unknown'),
+        (spec(),'spec_only'),(body('OTHER_ACTION'),'member_unconfirmed'),(body(),'declarations')]:
+        upload(c,pid,[(f['name'],f['text'].encode())])
+        view=c.get(base).json()
+        check(view,expected)
+        assert view['source_hash'] not in hashes
+        hashes.add(view['source_hash'])
+    with connection(root)() as db:
+        assert db.execute('SELECT COUNT(*) FROM runs').fetchone()[0]==0
+
+
+def test_routine_review_preserves_location_and_excludes_decoys(client):
+    from test_dependency_guidance import body
+    form=b"""<FormModule Name="BILLING">
+      <AttachedLibrary Name="UTIL" LibraryLocation="UTIL.pll"/>
+      <ProgramUnit Name="LOCAL_RULE" ProgramUnitText="PROCEDURE LOCAL_RULE IS BEGIN OWNER.ORDER_API.APPROVE_ORDER; END;"/>
+      <Block Name="BILLS" DatabaseBlock="true">
+       <Item Name="TOTAL" ItemType="Text Item"><Trigger Name="WHEN-VALIDATE-ITEM"
+         TriggerText="begin LOCAL_RULE; LIB_RULE(); ORDER_API.APPROVE_ORDER(:BILLS.TOTAL); UNRELATED(); end;"/></Item>
+       <Item Name="BACK" ItemType="PushButton"><Trigger Name="WHEN-BUTTON-PRESSED"
+         TriggerText="begin GO_BLOCK('EXAMPLE'); MESSAGE('FAKE.RUN()'); SYS.DBMS_OUTPUT.PUT_LINE('TEST'); /* DECOY.CALL(); */ end;"/></Item>
+      </Block>
+    </FormModule>"""
+    _,_,_,view,_=prepare(client,[('billing.xml',form),('order_api.pkb',body()['text'].encode()),
+        ('util.pld',b'PROCEDURE lib_rule IS BEGIN NULL; END;'),
+        ('elsewhere.pld',b'PROCEDURE unrelated IS BEGIN NULL; END;')])
+    sites=view['form_review']['modules'][0]['call_review']['sites']
+    calls={r['name']:r for r in sites}
+    assert calls['ORDER_API.APPROVE_ORDER']['evidence']=='body_only'
+    assert calls['OWNER.ORDER_API.APPROVE_ORDER']['evidence']=='package_unknown'
+    assert calls['OWNER.ORDER_API.APPROVE_ORDER']['unit']=='LOCAL_RULE'
+    assert calls['LOCAL_RULE']['evidence']=='local_unit'
+    assert calls['LIB_RULE']['evidence']=='library_candidate'
+    for name in ('LOCAL_RULE','LIB_RULE','ORDER_API.APPROVE_ORDER'):
+        s=calls[name]
+        assert (s['block'],s['item'],s['event'],s['button'])==('BILLS','TOTAL','WHEN-VALIDATE-ITEM',False)
+    assert calls['GO_BLOCK']['evidence']=='forms_builtin' and calls['GO_BLOCK']['button']
+    assert calls['SYS.DBMS_OUTPUT.PUT_LINE']['evidence']=='platform_candidate'
+    assert not {'UNRELATED','DECOY.CALL','FAKE.RUN'}.intersection(calls)
+    assert 'EXAMPLE' not in json.dumps(sites)
+
+
+def test_review_call_lexer_excludes_join_binds_and_ambiguous_names():
+    from fox.forms_interface_inventory import review_calls
+    from fox.forms_understanding_packet import _build
+    from test_dependency_guidance import form
+    code=("BEGIN FIRST.CHECK_ONE; SECOND . UTIL . TEST(1); "
+          "SELECT V INTO :ROW.VALUE FROM DATA WHERE L.ID = R.KEY(+); "
+          "MESSAGE(q'[PHANTOM.RUN()]'); /* IGNORE.ME(); */ FIRST.CHECK_ONE(); END;")
+    packet,chunks=_build([('sample.xml',form(code)['text'].encode())])
+    facts=packet['sources'][0]['facts']
+    assert [name for _,name in review_calls(facts,chunks)]==['FIRST.CHECK_ONE','SECOND.UTIL.TEST','MESSAGE']
+    assert not list(review_calls(facts,[dict(c,text='OTHER.NAME();') for c in chunks]))
+
+
 def test_format_variant_history_keeps_original_identity(client):
     from test_query_equivalence import variant
     publish_prepared_fixture(client,[variant(rename=True)])
@@ -461,6 +538,11 @@ def test_supporting_sources_improve_declaration_evidence_and_keep_prior_download
     c,root,pid,_,prior = finish(client,[('orders.xml',first.encode())])
     old_package=c.get(prior['download_url']).content
     base=f'/api/projects/{pid}/xml-mapping'
+    def button(view):
+        sites=view['form_review']['modules'][0]['call_review']['sites']
+        return next(s['evidence'] for s in sites if s['name']=='ORDER_API.APPROVE_ORDER'
+                    and s['item']=='APPROVE' and s['button'])
+    assert button(c.get(base).json())=='package_unknown'
     def add_run(files):
         upload(c,pid,[(f['name'],f['text'].encode()) for f in files])
         view=c.get(base).json()
@@ -474,11 +556,13 @@ def test_supporting_sources_improve_declaration_evidence_and_keep_prior_download
         assert run['state']=='GENERATED',run
         return run
     partial=add_run([ddl(),spec()])
+    assert button(c.get(base).json())=='spec_only'
     assert partial['supporting_inputs']['source_execution'] is False
     partial_changes=partial['supporting_inputs']['declaration_changes']
     pkg=next(d for d in partial_changes if d['target']=='ORDER_API')
     assert pkg['after']=='source_missing' and pkg['missing_parts']==['package_body']
     latest=add_run([body()])
+    assert button(c.get(base).json())=='declarations'
     assert {f['name'] for f in latest['supporting_inputs']['files']}=={'orders.sql','order_api.pks','order_api.pkb'}
     assert any(d['target']=='ORDER_API' and d['after']=='declaration_found' for d in latest['supporting_inputs']['declaration_changes'])
     assert latest['source_hash']!=partial['source_hash']!=prior['source_hash']

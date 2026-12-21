@@ -16,6 +16,20 @@ async function requestJson(url:string,init:RequestInit={}):Promise<unknown>{
 }
 function ModuleReview({module:m}:{module:NonNullable<MappingOverview['form_review']>['modules'][number]}){
  const [search,setSearch]=useState(''),[limit,setLimit]=useState(6);
+ const [routineSearch,setRoutineSearch]=useState(''),[routineLimit,setRoutineLimit]=useState(6);
+ const routineQuery=routineSearch.trim().toLowerCase();
+ const calls=m.call_review?.sites.filter(s=>[s.name,s.block,s.item,s.event,s.unit].some(v=>v?.toLowerCase().includes(routineQuery)))||[];
+ const guidance={
+  forms_builtin:'Forms built-in. Ask the form owner to check the equivalent behavior in APEX.',
+  platform_candidate:'Possible platform routine. Ask the technical owner to confirm it before requesting any custom files.',
+  package_unknown:'No matching package was found in the supplied files. Ask the application owner to confirm the call. If it uses a database package, request its specification (.pks) and body (.pkb).',
+  spec_only:'Package specification found. Ask the database owner for the matching body (.pkb or readable SQL).',
+  body_only:'Package body found. Ask the database owner for the matching specification (.pks or readable SQL).',
+  member_unconfirmed:'Both package parts were found, but the routine name was not confirmed in both. Ask the database owner to check the name and version.',
+  declarations:'The routine name appears in both package parts. Verify its inputs and results with the database owner.',
+  local_unit:'A matching program unit is in this module. Review its behavior with the form owner.',
+  library_candidate:'A matching declaration is in a readable attached library. Check its behavior with the form owner.'
+ };
  const query=search.trim().toLowerCase();
  const kinds={form:'Form',menu:'Menu',library:'Library',database:'Database',report:'Report',relation:'Relationship'};
  const match=m.references.filter(r=>[r.name,kinds[r.kind],r.block,r.item,r.event].some(s=>s?.toLowerCase().includes(query)));
@@ -47,6 +61,22 @@ function ModuleReview({module:m}:{module:NonNullable<MappingOverview['form_revie
     {limit<match.length&&<button type="button" className="fw-secondary" onClick={()=>setLimit(n=>n+12)}>Show more ({match.length-limit} remaining)</button>}
    </>}
   </details>
+  {m.call_review&&<details>
+   <summary><span>Routine and button impacts ({m.call_review.total})</span></summary>
+   <p>FOX found these references in the source. You can continue with the prototype and review the affected behavior later. A name match does not mean the action works in APEX.</p>
+   {m.call_review.sites.length>6&&<label className="xml-review-search">Find a routine or caller
+    <input type="search" value={routineSearch} placeholder="Routine, block, field, event or unit" onChange={e=>{setRoutineSearch(e.target.value);setRoutineLimit(6);}}/>
+   </label>}
+   {m.call_review.total>m.call_review.sites.length&&<p>Showing the first {m.call_review.sites.length} calls only.</p>}
+   {!calls.length?<p role="status">{routineQuery?'No matching routines. Try a different name.':'No routine impacts were reported in this scan.'}</p>:<>
+    <ul>{calls.slice(0,routineLimit).map((s,i)=><li key={i}>
+     <p><strong>{s.item?(s.button?'Button ':'Field ')+s.item:s.unit?'Program unit '+s.unit:s.block?'Block '+s.block:'Module'}</strong> references <strong>{s.name}</strong></p>
+     {(s.event||s.item&&s.block)&&<p className="fw-small">{[s.item&&s.block&&'Block '+s.block,s.event&&'Event '+s.event].filter(Boolean).join(' · ')}</p>}
+     <p>{guidance[s.evidence]}</p>
+    </li>)}</ul>
+    {routineLimit<calls.length&&<button type="button" className="fw-secondary" onClick={()=>setRoutineLimit(n=>n+12)}>Show more routines ({calls.length-routineLimit} remaining)</button>}
+   </>}
+  </details>}
  </article>;
 }
 

@@ -131,6 +131,27 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  assert.equal(await page.getByText('Database: TABLE_17',{exact:true}).count(),0);
  await page.getByLabel('Find a reference').fill('not-found');
  await page.getByText('No matching references. Try a different name.').waitFor();
+ // Synthetic routine evidence: malformed responses fail closed; corrected responses remain read-only.
+ await page.evaluate(()=>{window.f.review.modules[0].call_review={total:1,sites:[{name:'PKG.RUN',block:'ORDERS',item:'SAVE',event:'WHEN-BUTTON-PRESSED',button:true,unit:null,evidence:'unknown'}]}});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();assert.equal(await start.isDisabled(),true);
+ await page.evaluate(()=>{const evidence=['forms_builtin','package_unknown','spec_only','body_only','member_unconfirmed','declarations','local_unit','library_candidate'];window.f.review.modules[0].call_review={total:8,sites:evidence.map((e,i)=>({name:i===0?'DO_KEY':'PKG.RUN_'+i,block:'ORDERS',item:'SAVE_'+i,event:'WHEN-BUTTON-PRESSED',button:true,unit:null,evidence:e}))}});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ const routines=page.locator('summary').filter({hasText:'Routine and button impacts (8)'});
+ await routines.focus();await page.keyboard.press('Enter');
+ await page.getByText('Forms built-in. Ask the form owner to check the equivalent behavior in APEX.').waitFor();
+ await page.getByText('Button SAVE_1',{exact:true}).waitFor();
+ await page.getByText(/If it uses a database package/).waitFor();
+ await page.getByText(/matching body .*pkb/).waitFor();
+ await page.getByText(/matching specification .*pks/).waitFor();
+ await page.getByText(/routine name was not confirmed/).waitFor();
+ await page.getByText(/routine name appears in both/).waitFor();
+ await page.getByRole('button',{name:/Show more routines/}).click();
+ await page.getByText(/matching program unit/).waitFor();
+ await page.getByText(/readable attached library/).waitFor();
+ await page.getByLabel('Find a routine or caller').fill('SAVE_7');await page.getByText('PKG.RUN_7',{exact:true}).waitFor();
+ await page.getByLabel('Find a routine or caller').fill('');await page.screenshot({path:path.join(output,'routine-desktop.png'),fullPage:true});
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await page.screenshot({path:path.join(output,'routine-mobile.png'),fullPage:true});await page.setViewportSize({width:1200,height:900});
+ assert.equal(await page.getByRole('checkbox').count(),1);assert.equal(await page.evaluate(()=>window.f.posts),0);
  await page.evaluate(()=>{window.f.review=null});await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByText('Synthetic fixture').waitFor();
  assert.equal(await start.isDisabled(),true);assert.equal(await page.getByRole('checkbox').count(),1);assert.equal(await page.evaluate(()=>window.f.posts),0);await page.getByLabel(consent,{exact:true}).check();assert.equal(await start.isDisabled(),false);await page.getByLabel(consent,{exact:true}).uncheck();assert.equal(await start.isDisabled(),true);assert.equal(await page.evaluate(()=>window.f.posts),0);await page.getByLabel(consent,{exact:true}).check();
  // Old same-source GET returns after successful POST; it must never erase the result.
