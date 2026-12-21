@@ -170,7 +170,8 @@ def attach_xml_mapping_routes(app, *, root, db, project, fresh=False):
     @app.get('/api/projects/{pid}/xml-mapping/runs/{rid}/apex-sql/{member}')
     def download_sql(pid: str, rid: str, member: str, request: Request):
         project(request,pid)
-        choices={'application.sql':None,'supporting-schema.sql':exports.SCHEMA,'sample-data.sql':exports.SAMPLE}
+        choices={'application.sql':None,'supporting-schema.sql':exports.SCHEMA,
+                 'sample-data.sql':exports.SAMPLE,'bundle.zip':None}
         if member not in choices:
             raise HTTPException(404,'File not found.')
         with db() as c:
@@ -180,13 +181,19 @@ def attach_xml_mapping_routes(app, *, root, db, project, fresh=False):
                 package,summary=jobs.checked_output(c,root,run)
                 raw,proof=exports.read_ready(c,root,run,summary['package_sha256'])
                 name='f'+str(proof['app_id'])+'.sql'
-                if choices[member]:
+                if member=='bundle.zip':
+                    snap,_=jobs.load_snapshot(c,root,run)
+                    exports.require(selected(c,pid)==(run['source_hash'],snap['selected_source_set_id']))
+                    raw=exports.setup_bundle(run,package,summary,raw,proof)
+                    name=rid+'-APEX-setup.zip'
+                elif choices[member]:
                     from .prototype_export_only import _members
                     raw=_members(package)[choices[member]]
                     name=rid+'-'+member
             except (ValueError,OSError,TypeError,KeyError,RuntimeError):
                 raise HTTPException(409,'A verified SQL export is not available.') from None
-        return Response(raw,media_type='application/octet-stream',headers={
+        mime='application/zip' if member=='bundle.zip' else 'application/octet-stream'
+        return Response(raw,media_type=mime,headers={
             'Content-Disposition':f'attachment; filename="{name}"',
             'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
             'X-FOX-SHA256':jobs.sha(raw)})

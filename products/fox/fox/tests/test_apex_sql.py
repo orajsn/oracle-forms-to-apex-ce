@@ -34,9 +34,11 @@ def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'
     assert c.get(app).status_code==409
+    assert c.get(url+'/bundle.zip').status_code==409
     assert c.post(url,json={**body,'create_build_app':False}).status_code==409
     assert c.post(url,json={**body,'package_sha256':'a'*64}).status_code==409
     assert c.post(url,json=body).json()==c.post(url,json=body).json()=={'state':'queued'}
+    assert c.get(url+'/bundle.zip').status_code==409
     db=connection(root)
     assert sql.process(db,root,built)
     assert not sql.process(db,root,built)
@@ -69,6 +71,7 @@ def test_failed_build_stays_closed(client,monkeypatch):
     assert c.post(url,json=body).json()['state']=='attention'
     assert not sql.process(connection(root),root,built)
     assert c.get(url+'/application.sql').status_code==409
+    assert c.get(url+'/bundle.zip').status_code==409
 
 
 def test_interrupted_claim_is_not_retried(client,monkeypatch):
@@ -79,14 +82,147 @@ def test_interrupted_claim_is_not_retried(client,monkeypatch):
         raise SystemExit()
     with pytest.raises(SystemExit):
         sql.process(db,root,crash)
+    assert c.get(url+'/bundle.zip').status_code==409
     sql.interrupted(db)
     assert c.post(url,json=body).json()['state']=='attention'
     assert not sql.process(db,root,built)
+    assert c.get(url+'/bundle.zip').status_code==409
 
 
 def test_disabled_by_default(client,monkeypatch):
     monkeypatch.delenv('FOX_SQL_ENABLED',raising=False)
     c,root,pid,_,run=finish(client)
     assert 'apex_sql' not in run
+    assert c.get(run['download_url'].replace('/download','/apex-sql/bundle.zip')).status_code==409
     assert c.post(run['download_url'].replace('/download','/apex-sql'),
                   json=dict(package_sha256=run['package_sha256'],create_build_app=True)).status_code==409
+
+
+def ready_bundle(client, monkeypatch, sample=False):
+    if sample:
+        from test_query_action import example
+        from test_xml_mapping_web import publish_prepared_fixture
+        monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+        docs, _, _ = example()
+        publish_prepared_fixture(client, docs)
+        c, root, pid, _, run = finish(client, [])
+        url = run['download_url'].removesuffix('/download')+'/apex-sql'
+        body = dict(package_sha256=run['package_sha256'], create_build_app=True)
+    else:
+        c, root, pid, run, url, body = prepared(client, monkeypatch)
+    assert c.post(url, json=body).status_code == 202
+    assert sql.process(connection(root), root, built)
+    assert c.get(url.removesuffix('/apex-sql')).json()['apex_sql']['state'] == 'ready'
+    return c, root, pid, run, url
+
+
+@pytest.mark.parametrize('sample', [False, True])
+def test_setup_bundle_matches_saved_run_and_is_readonly(client, monkeypatch, sample):
+    c, root, pid, run, url = ready_bundle(client, monkeypatch, sample)
+    def forbidden(*args, **kwargs):
+        pytest.fail('Downloading saved setup must not submit, build or compile')
+    monkeypatch.setattr(sql, 'submit', forbidden)
+    monkeypatch.setattr(sql, 'process', forbidden)
+    monkeypatch.setattr(sql.jobs.xml_mapping, 'validate_xml_package', forbidden)
+    monkeypatch.setattr(sql.jobs.xml_mapping, 'validate_offline', forbidden)
+    job = sql.jobs.job_path(root, run['id'])
+    before = {str(p): p.read_bytes() for p in job.rglob('*') if p.is_file()}
+    with connection(root)() as db:
+        rows_before = list(db.iterdump())
+    response = c.get(url+'/bundle.zip')
+    assert response.status_code == 200, response.text
+    assert response.headers['content-type'].split(';')[0] == 'application/zip'
+    assert response.headers['content-disposition'].endswith(f'"{run["id"]}-APEX-setup.zip"')
+    assert response.headers['cache-control'] == 'no-store'  # Global FOX API policy.
+    assert response.headers['x-content-type-options'] == 'nosniff'
+    assert response.headers['x-fox-sha256'] == sql.jobs.sha(response.content)
+    assert c.get(url+'/bundle.zip').content == response.content
+    with ZipFile(BytesIO(response.content)) as archive:
+        expected = {'f123.sql', 'supporting-schema.sql', 'README.txt', 'remediation.txt', 'manifest.json'}
+        if sample:
+            expected.add('sample-data.sql')
+        assert set(archive.namelist()) == expected
+        assert len(archive.namelist()) == len(expected)  # No duplicate members or source attachments.
+        assert archive.testzip() is None
+        manifest = json.loads(archive.read('manifest.json'))
+        assert manifest == dict(schema_version=1, run_id=run['id'], app_id=123,
+            apex_version='26.1.6', package_sha256=run['package_sha256'],
+            source_sha256=run['source_hash'], runtime_verified=False, business_accepted=False,
+            files={name: sql.jobs.sha(archive.read(name)) for name in expected-{'manifest.json'}})
+        assert archive.read('f123.sql') == c.get(url+'/application.sql').content
+        assert archive.read('supporting-schema.sql') == c.get(url+'/supporting-schema.sql').content
+        with ZipFile(BytesIO(c.get(run['download_url']).content)) as package:
+            assert archive.read('supporting-schema.sql') == package.read(sql.SCHEMA)
+            assert (sql.SAMPLE in package.namelist()) is sample
+            if sample:
+                assert archive.read('sample-data.sql') == package.read(sql.SAMPLE)
+                assert archive.read('sample-data.sql') == c.get(url+'/sample-data.sql').content
+        readme = archive.read('README.txt').decode()
+        assert run['id'] in readme and '123' in readme and '26.1.6' in readme
+        assert 'clean' in readme.lower() and 'new' in readme.lower()
+        assert readme.index('supporting-schema.sql') < readme.index('f123.sql')
+        if sample:
+            assert readme.index('supporting-schema.sql') < readme.index('sample-data.sql') < readme.index('f123.sql')
+            assert 'Run query 9200' in readme and 'synthetic' in readme.lower()
+        else:
+            assert c.get(url+'/sample-data.sql').status_code == 409
+        remediation = archive.read('remediation.txt').decode()
+        assert run['id'] in remediation
+        assert 'owner' in remediation.lower()
+        assert 'Next:' in remediation or 'action' in remediation.lower()
+        assert (f"Source code units: {run['total_units']}. "
+                f"Generated or adapted: {run['generated_units']}. "
+                f"Not fully converted: {run['unsupported_units']}.") in remediation
+    assert before == {str(p): p.read_bytes() for p in job.rglob('*') if p.is_file()}
+    with connection(root)() as db:
+        assert list(db.iterdump()) == rows_before
+
+
+@pytest.mark.parametrize('target', ['application.sql', 'receipt.json', 'package'])
+def test_setup_bundle_rejects_tampered_saved_evidence(client, monkeypatch, target):
+    c, root, _, run, url = ready_bundle(client, monkeypatch)
+    assert c.get(url+'/bundle.zip').status_code == 200
+    path = (sql.jobs.job_path(root, run['id'])/'xml-mapping'/'apexlang.zip'
+            if target == 'package' else sql.location(root, run)/target)
+    path.write_bytes(b'tampered synthetic test evidence')
+    assert c.get(url+'/bundle.zip').status_code == 409
+    assert not sql.process(connection(root), root, built)
+
+
+def test_setup_archive_rejects_crossed_receipt_and_samples(client, monkeypatch):
+    c, root, pid, run, url = ready_bundle(client, monkeypatch, sample=True)
+    with connection(root)() as db:
+        row = dict(db.execute('SELECT * FROM runs WHERE id=?', (run['id'],)).fetchone())
+        package, summary = sql.jobs.checked_output(db, root, row)
+        raw, proof = sql.read_ready(db, root, row, summary['package_sha256'])
+    for wrong in (dict(proof, sample=False), dict(proof, app_id=9876),
+                  dict(proof, binding=dict(proof['binding'], run='fox-'+'0'*20)),
+                  dict(proof, binding=dict(proof['binding'], source='0'*64))):
+        with pytest.raises(ValueError):
+            sql.setup_bundle(row, package, summary, raw, wrong)
+    different_release = raw.replace(b'p_default_application_id', b"\np_release=>'25.1'\n,p_default_application_id")
+    with pytest.raises(ValueError):
+        sql.setup_bundle(row, package, summary, different_release,
+                         dict(proof, sql_sha256=sql.jobs.sha(different_release)))
+
+
+def test_setup_bundle_rejects_different_selected_source(client, monkeypatch):
+    from test_source_history_api import upload
+    c, root, pid, run, url = ready_bundle(client, monkeypatch)
+    assert c.get(url+'/bundle.zip').status_code == 200
+    upload(c, pid, [('another.sql', b'CREATE TABLE EXAMPLE (ID NUMBER);')])
+    assert c.get(url+'/bundle.zip').status_code == 409
+    assert not sql.process(connection(root), root, built)
+
+
+def test_setup_bundle_authentication_and_run_project_isolation(client, monkeypatch):
+    from test_source_history_api import new_project
+    c, root, pid, run, url = ready_bundle(client, monkeypatch)
+    other = new_project(c)
+    assert c.get((url+'/bundle.zip').replace(pid, other)).status_code == 404
+    assert c.get((url+'/bundle.zip').replace(run['id'], 'fox-'+'0'*20)).status_code == 404
+    with connection(root)() as db:
+        db.execute('UPDATE projects SET owner=? WHERE id=?', ('synthetic-other-owner', pid))
+    assert c.get(url+'/bundle.zip').status_code == 404
+    c.cookies.clear()
+    assert c.get(url+'/bundle.zip').status_code == 401

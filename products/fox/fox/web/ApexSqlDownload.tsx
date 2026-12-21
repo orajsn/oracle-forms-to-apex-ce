@@ -48,15 +48,20 @@ export default function ApexSqlDownload({run,zip,disabled}:Props){
   finally{setSending(false);}
  }
  if(!state)return null;
- return <section aria-label="APEX SQL export" className="fw-notice">
-  <strong>APEX App Builder</strong>
+ return <section aria-label="APEX SQL export" className={state.state==='ready'?'fox-sql-ready':'fw-notice'}>
+  <strong>{state.state==='ready'?'APEX SQL ready':'APEX App Builder'}</strong>
   {state.state==='ready'?<>
     <p>Application {state.app_id} · Exported from APEX {state.apex_version}</p>
-    <a className="fw-primary" href={endpoint+'/application.sql'} download>Download APEX SQL</a>
-    <p>In a clean test schema, run the setup scripts first. Then choose App Builder → Import, select the application SQL and use a new application ID.</p>
+    <div className="fox-sql-files">
+     <a className="fw-primary" href={endpoint+'/application.sql'} download>Download APEX SQL</a>
+     <a className="fw-secondary" href={endpoint+'/bundle.zip'} download>Download setup ZIP</a>
+    </div>
+    <p>First install? Unzip the setup ZIP for the application, schema{state.sample?', synthetic sample data':''}, instructions and remaining work.</p>
+    <p>Start with an empty test schema. Run the schema script{state.sample?' and then the sample data script':''}. In App Builder → Import, choose <strong>f{state.app_id}.sql</strong> and a new application ID.</p>
+    {!state.sample&&<p>No sample data was generated for this run.</p>}
     <div className="fw-actions"><a className="fw-secondary" href={endpoint+'/supporting-schema.sql'} download>1. Download schema SQL</a>
     {state.sample&&<a className="fw-secondary" href={endpoint+'/sample-data.sql'} download>2. Download sample data SQL</a>}</div>
-    <p className="fw-small">Use only the setup files from this run. Skip setup if these objects already exist. Never replace an existing app.</p>
+    <p className="fw-small">Use only the setup files from this run. Do not replay setup if these objects already exist. Never replace an existing app.</p>
   </>:state.state==='attention'?<p role="alert">SQL preparation needs operator review. No second build will be started. Your APEXlang ZIP is still available.</p>
   :error?<p role="alert">Status not confirmed. Refresh mapping status to check the saved request. Do not start another build.</p>
   :pending||sending?<p role="status">Preparing APEX SQL. You can reopen Output later.</p>

@@ -16,6 +16,16 @@
 .xml-mapping .xml-form-review details[open]>summary::after {content:'−'}
 .xml-form-review button {margin:8px 0}
 .xml-form-review li { margin: .75rem 0; }
+.xml-mapping .fox-sql-ready {margin:16px 0;padding:18px;background:#f3f8f3;border:1px solid #b9cfbc;border-left:4px solid #3d6352;border-radius:10px;color:#243f39}
+.xml-mapping .fox-sql-ready>strong {font-size:18px}
+.xml-mapping .fox-sql-ready .fw-actions a {display:inline-flex;align-items:center;min-height:40px;padding:8px 12px;border-radius:6px;color:#244b40}
+.xml-mapping .fox-sql-ready .fw-actions {margin:8px 0;gap:8px}
+.xml-mapping .fox-sql-files {display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.xml-mapping .fox-sql-files a {display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;text-decoration:none;font-weight:600;border-radius:8px}
+.xml-mapping .fox-sql-files a.fw-primary {background:#243f39;color:white}
+.xml-mapping .fox-sql-files a.fw-secondary {background:white;color:#243f39;border:1px solid #80978b}
+.xml-mapping .fox-sql-files a:hover {text-decoration:underline}
+@media(max-width:560px){.xml-mapping .fox-sql-files a{width:100%}}
 .xml-form-review li p { margin: .25rem 0; }
 .xml-form-review .xml-review-search{display:grid;gap:6px;margin:12px 0}
 .xml-form-review .xml-review-search input{min-width:0;width:100%;max-width:28rem;padding:10px;border:1px solid #82998d;border-radius:6px}

@@ -107,6 +107,124 @@ def status(c,root,run,digest):
         return {'state':'attention'}
 
 
+def _remediation(summary, run_id):
+    """Only the reviewed, non-executable presentation fields belong here."""
+    total = summary['total_units']
+    generated = summary['generated_units']
+    pending = summary['unsupported_units']
+    require(all(type(n) is int and n >= 0 for n in (total, generated, pending))
+            and total == generated + pending)
+    lines = [
+        'FOX | What still needs work',
+        f'Run: {run_id}',
+        f'Source code units: {total}. Generated or adapted: {generated}. Not fully converted: {pending}.',
+        'These counts do not establish runtime behavior or business acceptance.',
+        'Database owner: check inferred types, keys and privileges before using real tables.',
+        'Business owner: verify navigation, permissions, transactions and error handling.',
+        'Next action: compare the prototype with the expected workflow before accepting it.',
+        'Use only approved test data. Never run original Forms code to reproduce a reset.',
+        '',
+    ]
+    if not summary['gaps_available']:
+        lines.append('This older export has no detailed gap report. Review the saved mapping in FOX.')
+    else:
+        gaps = summary['gaps']
+        require(len(gaps) == pending)
+        if not gaps:
+            lines.append('No open code units listed. Test the workflow before accepting it.')
+        owners = {'FOX_ENGINE': 'FOX team', 'SOURCE_OWNER': 'Source owner', 'REVIEWER': 'Reviewer'}
+        for i, gap in enumerate(gaps, 1):
+            # No original XML, PL/SQL bodies, arbitrary requirements or uploaded attachments.
+            def field(key):
+                return ' '.join(gap[key].split())
+            lines.extend([
+                f"{i}. {field('source_name')} ({field('source_file')}, line {gap['source_line']})",
+                '   Owner: ' + owners[gap['owner']],
+                '   Issue: ' + field('message'),
+                '   Next action: ' + field('next_action'),
+                '',
+            ])
+    return ('\n'.join(lines) + '\n').encode('utf-8')
+
+
+def _setup_notes(proof, summary, filename):
+    lines = [
+        'FOX | Install a prototype in a clean test workspace',
+        f"Run: {proof['binding']['run']}",
+        f"Exported from APEX {proof['apex_version']} (build application {proof['app_id']}).",
+        'This is the export origin, not a guarantee for another version or environment.',
+        'This archive is for manual setup. Unzip it first. Keep the files from this run together.',
+        '',
+        '1. Review supporting-schema.sql. Run it once in an empty test parsing schema.',
+        '   Stop on any error or existing object. Do not replay setup on a partial installation.',
+    ]
+    if proof['sample']:
+        lines.extend(['2. Review and run sample-data.sql in that same schema. Commit only on success.',
+                      '   These are synthetic records, not customer data.'])
+    else:
+        lines.append('2. No sample data was generated for this run. Empty reports may be expected.')
+    lines.extend([
+        f'3. In App Builder > Import, select {filename}, not this ZIP or a setup script.',
+        '   Choose the same parsing schema and a new application ID. Never replace an existing app.',
+        '   Do not run the application export directly against the original build ID.',
+        '4. Use an authorized test login. Open the new application and check its landing page.',
+        '',
+    ])
+    walkthroughs = [a for a in summary.get('query_actions', []) if a.get('inferred') is True]
+    if proof['sample'] and walkthroughs:
+        for action in walkthroughs:
+            page = action['page']
+            require(type(page) is int and 9200 <= page < 9300)
+            lines.extend([
+                f"From the report, open Run query {page}. Choose a field and enter a key.",
+                'Select Execute query. Try A for two matches, B for one, then Z for none.',
+                'The example uses private results and inferred tables, not the original shared writes.',
+            ])
+    else:
+        lines.append('Review the report and available navigation using approved synthetic records only.')
+    lines.extend([
+        'See remediation.txt for outstanding work. Confirm expected behavior with the form owner.',
+        'manifest.json records the source and package hashes and a SHA-256 for each handoff file.',
+    ])
+    return ('\n'.join(lines) + '\n').encode('utf-8')
+
+
+def setup_bundle(run, package, summary, raw, proof):
+    """Caller verifies project ownership, checked_output and read_ready in one read transaction."""
+    from zipfile import ZipInfo
+    from .prototype_export_only import _members
+
+    digest = jobs.sha(package)
+    require(re.fullmatch(r'fox-[a-f0-9]{20}', run['id'])
+            and re.fullmatch(r'[a-f0-9]{64}', run['source_hash'])
+            and proof['binding'] == binding(run, digest)
+            and summary['package_sha256'] == digest and proof['sql_sha256'] == jobs.sha(raw)
+            and re.fullmatch(r'[0-9]+(?:\.[0-9]+){1,4}', proof['apex_version']))
+    validate_sql(raw, proof['app_id'])
+    releases = re.findall(rb"(?im)^\s*,?\s*p_release\s*=>\s*'([0-9.]+)'", raw)
+    require(not releases or releases == [proof['apex_version'].encode('ascii')])
+    source = _members(package)
+    require(proof['sample'] is (SAMPLE in source))
+    filename = f"f{proof['app_id']}.sql"
+    files = {filename: raw, 'supporting-schema.sql': source[SCHEMA]}
+    if proof['sample']:
+        files['sample-data.sql'] = source[SAMPLE]
+    require(all(data.strip() and b'\0' not in data for data in files.values()))
+    files['README.txt'] = _setup_notes(proof, summary, filename)
+    files['remediation.txt'] = _remediation(summary, run['id'])
+    files['manifest.json'] = jobs.encoded(dict(
+        schema_version=1, run_id=run['id'], app_id=proof['app_id'], apex_version=proof['apex_version'],
+        package_sha256=digest, source_sha256=run['source_hash'],
+        files={name: jobs.sha(data) for name,data in files.items()},
+        runtime_verified=False, business_accepted=False))
+    # Fixed allowlist, timestamps and order. No extracted paths or server-side cache.
+    buf = BytesIO()
+    with ZipFile(buf, 'w') as archive:
+        for name, data in files.items():
+            archive.writestr(ZipInfo(name, (1980, 1, 1, 0, 0, 0)), data)
+    return buf.getvalue()
+
+
 def write_once(path,raw):
     with path.open('xb') as f:
         f.write(raw)

@@ -40,19 +40,32 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByRole('button',{name:'Prepare APEX SQL'}).waitFor();
  assert.equal(await page.getByRole('link',{name:'Download APEX SQL'}).count(),0);
+ assert.equal(await page.getByRole('link',{name:'Download setup ZIP'}).count(),0);
  await page.evaluate(()=>{window.f.runs[0].apex_sql={state:'ready',app_id:567891234,sha256:'f'.repeat(64),sample:true,apex_version:'26.1.6'}});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  const sql=page.getByRole('link',{name:'Download APEX SQL',exact:true});
  await sql.waitFor();
  assert.equal(await sql.getAttribute('href'),'/api/projects/'+pid+'/xml-mapping/runs/'+rid+'/apex-sql/application.sql');
+ assert.equal(await page.getByRole('link',{name:'Download setup ZIP'}).getAttribute('href'),'/api/projects/'+pid+'/xml-mapping/runs/'+rid+'/apex-sql/bundle.zip');
  await page.getByText('1. Download schema SQL').waitFor();
  await page.getByText('2. Download sample data SQL').waitFor();
  await page.screenshot({path:path.join(output,'conventional-sql.png'),fullPage:true});
+ await page.screenshot({path:path.join(output,'setup-mobile.png'),fullPage:true});
+ await page.setViewportSize({width:1200,height:900});
+ await page.screenshot({path:path.join(output,'setup-desktop.png'),fullPage:true});
+ await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await page.evaluate(()=>{window.f.runs[0].apex_sql.sample=false;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('No sample data was generated for this run.').waitFor();
+ assert.equal(await page.getByRole('link',{name:'2. Download sample data SQL'}).count(),0);
+ assert.deepEqual(await page.getByRole('region',{name:'APEX SQL export'}).getByRole('link').allTextContents(),
+  ['Download APEX SQL','Download setup ZIP','1. Download schema SQL']);
  await page.evaluate(()=>{window.f.runs[0].apex_sql={state:'attention'}});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByText(/SQL preparation needs operator review/).waitFor();
  assert.equal(await sql.count(),0);
+ assert.equal(await page.getByRole('link',{name:'Download setup ZIP'}).count(),0);
  // Shared refresh summaries belong only to a validated, still-partial run.
  await page.evaluate(()=>{window.f.runs=[{...window.run('123e4567-e89b-42d3-a456-426614174000'),generated_units:1,unsupported_units:2,query_previews:[{page:9100,entry:1,key:'ORDER_NO',callers:2,clear:'truncate',projected:9,visible:4,filters:2}]}]});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();

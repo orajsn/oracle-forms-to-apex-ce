@@ -239,6 +239,20 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.71.0] - 2026-12-21
+
+### [feature] Download one matched APEX setup ZIP
+
+Impact: Keep the application, schema, available sample data and instructions
+together. The direct application SQL download remains the first action.
+Change: Build a deterministic ZIP on a read-only request for a verified
+current export. Include the source APEX version, install steps, walkthrough,
+remediation and a file-hash manifest. Retain the individual downloads.
+Delivery: Source only. No public rollout, new build app or target import.
+Verification: Authenticated API fixtures, browser checks and offline comparison
+with two retained public export sets. No source XML attachments are bundled.
+Remaining: A different APEX version or customer environment is not certified.
+
 ## [0.70.0] - 2026-12-21
 
 ### [improvement] Resume a preparation without submitting the file again

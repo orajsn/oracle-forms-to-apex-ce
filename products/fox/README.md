@@ -1,5 +1,10 @@
 # FOX: Form to APEX
 
+**Download setup ZIP (0.71.0):** When APEX SQL is ready, download just the
+application or take its [complete setup bundle](docs/apex-sql.md#download-the-setup-zip).
+The ZIP keeps one run's SQL files, instructions, version and remaining work
+together. Downloading does not create another application.
+
 **Return to your work (0.70.0):** Reopen the project and choose **Upload**
 to see a saved preparation. If the status is uncertain, use **Check
 preparation status** instead of resending the FMB. Use **Next** on the

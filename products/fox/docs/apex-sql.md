@@ -6,6 +6,31 @@ build workspace. It does not install an application in a customer database.
 Wait for **Download APEX SQL** or reopen the saved result later. Use the
 original ZIP for mapping details, not as the App Builder SQL file.
 
+## Download the setup ZIP
+
+Open **Output** for the saved source version. **Download APEX SQL** gives
+you just the application. Use **Download setup ZIP** for a first install.
+Unzip it first. Do not upload the whole archive to App Builder.
+
+| File | Purpose |
+| --- | --- |
+| README.txt | Install order, export origin, and sample checks when available |
+| supporting-schema.sql | Run once, in an empty test parsing schema |
+| sample-data.sql | Optional synthetic records, always after schema setup |
+| f&lt;id&gt;.sql | Conventional application export for App Builder |
+| remediation.txt | Outstanding work by source location, owner and next action |
+| manifest.json | Run ID, source and package hashes, APEX origin and SHA-256 of each other file |
+
+The ZIP is assembled on request from the selected run and its verified
+export receipt. The original Forms XML and uploaded evidence files are
+not included as attachments. The generated SQL and notes can still name
+business objects. Keep the ZIP private. Its manifest supports consistency
+checks, not independent authentication. A matching app ID identifies the
+build only; always use a different ID at the destination. Check the
+[Oracle APEX import instructions](https://docs.oracle.com/en/database/oracle/apex/26.1/htmdb/importing-export-files.html)
+for the target release. No customer connection, runtime test or business
+approval is implied by the download.
+
 ## Import into a fresh test workspace
 
 1. Download the schema and, if offered, sample data from the same result.
