@@ -12,7 +12,7 @@ import HostedFormsPreparation from './HostedFormsPreparation';
 import XmlMappingConversion from './XmlMappingConversion';
 import {hasMappingFence,parseRun} from './xmlMappingPresentation';
 
-export type WorkbenchProject={id:string;name:string;customer:string;description?:string;file_count?:number;run_count?:number};
+export type WorkbenchProject={id:string;name:string;customer:string;description?:string;file_count?:number;run_count?:number;discovery?:{source_names:string[];version_count:number;matching_runs:number;last_activity:number}};
 export type SavedSourceVersion={id:string;label:string;source_hash:string;file_count:number};
 export type WorkbenchActionResult={status:'confirmed'|'rejected'|'unconfirmed';message?:string;safe_to_continue?:boolean;refreshed_binding?:SourceBinding};
 export type HumanReviewControls={disabled:boolean;perform:(action:()=>Promise<WorkbenchActionResult>)=>Promise<boolean>};
@@ -48,16 +48,83 @@ const rawForms=/\.(fmb|mmb|olb|pll)$/i;
 const message=(value:unknown,fallback:string)=>typeof value==='string'&&value.trim()&&value.length<=2000?value:fallback;
 const readyTone=(state:ProjectForm['state'])=>state==='READY'?'ready':state==='NEEDS_HUMAN'?'human':'attention';
 
-export function ProjectDashboard({projects,busy=false,onOpenProject,onNewProject,createProjectContent}: {
- projects:WorkbenchProject[];busy?:boolean;onOpenProject:(id:string)=>void;onNewProject?:()=>void;createProjectContent?:ReactNode;
+type ProjectFilter='all'|'with-runs'|'no-runs';
+function projectInfo(project:WorkbenchProject){
+ const info=project.discovery;
+ if(!info||!count(project.file_count)||!count(project.run_count)||!count(info.version_count)||
+    !count(info.matching_runs)||info.matching_runs>project.run_count||!Number.isFinite(info.last_activity)||
+    info.last_activity<0||info.last_activity>8640000000000||!Array.isArray(info.source_names)||
+    info.source_names.length!==Math.min(50,project.file_count)||
+    info.source_names.some(name=>typeof name!=='string'||!name||Array.from(name).length>180||
+      /[\\/:\x00-\x1f\x7f]/.test(name)||name.includes('..')))return null;
+ return info;
+}
+export function ProjectDashboard({projects,busy=false,onOpenProject,onNewProject,createProjectContent,initialQuery='',initialFilter='all',onSearchChange}: {
+ projects:WorkbenchProject[];busy?:boolean;onOpenProject:(id:string)=>void;onNewProject?:()=>void;createProjectContent?:ReactNode;initialQuery?:string;initialFilter?:ProjectFilter;onSearchChange?:(query:string,filter:ProjectFilter)=>void;
 }){
- const [query,setQuery]=useState('');
- const filtered=projects.filter(project=>[project.name,project.customer,project.description??''].some(value=>value.toLocaleLowerCase().includes(query.toLocaleLowerCase())));
+ const [query,setQuery]=useState(initialQuery);
+ const [filter,setFilter]=useState<ProjectFilter>(initialFilter);
+ const term=query.trim().toLowerCase();
+ const filtered=projects.map(project=>({project,info:projectInfo(project)})).filter(({project,info})=>{
+  if(filter!=='all'&&(!count(project.run_count)||(filter==='with-runs'?project.run_count===0:project.run_count!==0)))return false;
+  return [project.name,project.customer,project.description??'',...(info?.source_names??[])].some(matches);
+ }).sort((a,b)=>(b.info?.last_activity??0)-(a.info?.last_activity??0));
+ function matches(value:string){
+  return value.toLowerCase().includes(term)||value.replace(/_fmb\.xml$/i,'.fmb').toLowerCase().includes(term);
+ }
+ const change=(nextQuery:string,nextFilter:ProjectFilter)=>{
+  setQuery(nextQuery);setFilter(nextFilter);onSearchChange?.(nextQuery,nextFilter);
+ };
+ const filtering=Boolean(term)||filter!=='all';
+ const noun=(n:number,label:string)=>n+' '+label+(n===1?'':'s');
+ const date=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric'});
  return <section className="fox-workbench fw-dashboard" aria-label="FOX projects">
-  <div className="fw-heading"><div><p className="fw-eyebrow">FORMS TO APEX</p><h1>Your projects</h1><p>Keep each application’s forms together. Each project produces one APEX application.</p></div><button type="button" onClick={onNewProject} disabled={busy||!onNewProject}><Plus size={18}/> New project</button></div>
+  <div className="fw-heading"><div><p className="fw-eyebrow">FORMS TO APEX</p><h1>Your projects</h1>
+   <p>Keep related forms together. Open a project to review its files and saved results.</p></div>
+   <button type="button" onClick={onNewProject} disabled={busy||!onNewProject}><Plus size={18}/> New project</button>
+  </div>
   {createProjectContent}
-  {projects.length>0&&<div className="fw-list-heading"><h2>{projects.length} {projects.length===1?'project':'projects'}</h2><label className="fw-search"><Search size={17}/><span className="fw-sr-only">Search projects</span><input type="search" placeholder="Search projects or teams" value={query} onChange={event=>setQuery(event.target.value)}/></label></div>}
-  {projects.length===0?<div className="fw-empty"><FolderOpen size={32}/><h2>Start with one application</h2><p>Create a project, add its Forms sources and supporting definitions, then review what FOX can generate.</p></div>:filtered.length===0?<p className="fw-empty" role="status">No projects match this search.</p>:<div className="fw-project-grid">{filtered.map(project=><button type="button" className="fw-project-card" key={project.id} disabled={busy} onClick={()=>onOpenProject(project.id)}><div className="fw-card-top"><FolderOpen size={23}/><ArrowRight size={18}/></div><span className="fw-eyebrow">{project.customer||'Application project'}</span><h3>{project.name}</h3><p>{project.description||'Add the forms and definitions that belong to this application.'}</p><div className="fw-card-meta"><span>{count(project.file_count)?`${project.file_count} source files`:'Sources not yet counted'}</span><span>{count(project.run_count)?`${project.run_count} conversion runs`:'Run history unavailable'}</span></div></button>)}</div>}
+  {projects.length>0&&<div className="fw-list-heading">
+   <h2 aria-live="polite">{filtering?filtered.length+' of '+noun(projects.length,'project'):noun(projects.length,'project')}</h2>
+   <div className="fw-project-filters">
+    <label className="fw-search"><Search size={17}/><span className="fw-sr-only">Search projects</span>
+     <input type="search" placeholder="Project, team or filename" value={query} onChange={event=>change(event.target.value,filter)}/>
+    </label>
+    <label><span className="fw-sr-only">Filter projects</span>
+     <select value={filter} onChange={event=>change(query,event.target.value as ProjectFilter)}>
+      <option value="all">All projects</option><option value="with-runs">With runs</option><option value="no-runs">No runs</option>
+     </select>
+    </label>
+    {filtering&&<button className="fw-text-button" type="button" onClick={()=>change('','all')}>Clear filters</button>}
+   </div>
+  </div>}
+  {projects.length===0?<div className="fw-empty"><FolderOpen size={32}/><h2>Start with one application</h2>
+    <p>Create a project, add its Forms sources and supporting definitions, then review what FOX can generate.</p></div>
+   :filtered.length===0?<p className="fw-empty" role="status">No projects match these filters. Clear filters to see all projects.</p>
+   :<div className="fw-project-grid">{filtered.map(({project,info})=>{
+     const found=term?info?.source_names.filter(matches):null;
+     const names=found?.length?found:info?.source_names??[];
+     const other=count(project.run_count)&&info?project.run_count-info.matching_runs:0;
+     return <button type="button" className="fw-project-card" key={project.id} disabled={busy} onClick={()=>onOpenProject(project.id)}>
+      <span className="fw-card-top"><FolderOpen size={22}/>{info&&<time dateTime={new Date(info.last_activity*1000).toISOString()}>Updated {date.format(info.last_activity*1000)}</time>}<ArrowRight size={18}/></span>
+      <span className="fw-eyebrow">{project.customer||'Application project'}</span>
+      <h3>{project.name}</h3>
+      {project.description&&<p>{project.description}</p>}
+      {info&&<div className="fw-source-names">{names.length?<>
+        {names.slice(0,2).map(name=><span key={name}><FileCode2 size={14}/>{name}</span>)}
+        {names.length>2&&<small>+{names.length-2} more{found?.length?' matches':''}</small>}
+       </>:'No files selected'}</div>}
+      <div className="fw-card-meta">
+       <span>{count(project.file_count)?noun(project.file_count,'source file'):'Sources not yet counted'}</span>
+       <span>{count(project.run_count)?noun(project.run_count,'conversion run'):'Run history unavailable'}</span>
+      </div>
+      {info&&<div className="fw-discovery-meta">
+       {noun(info.version_count,'saved version')}{Boolean(project.run_count)&&<> · {noun(info.matching_runs,'run')} with current files</>}
+       {other>0&&<> · {noun(other,'run')} with other files</>}
+      </div>}
+     </button>;
+    })}</div>}
+  {projects.some(p=>p.file_count!==undefined&&p.file_count>50)&&<p className="fw-small">Filename search includes up to 50 selected files per project, with prepared Forms XML first.</p>}
  </section>;
 }
 

@@ -188,6 +188,144 @@ def test_empty_project_has_no_invented_source_revision(client):
     assert job_files(root) == {}
     listed = next(item for item in c.get('/api/projects').json() if item['id'] == pid)
     assert listed['file_count'] == listed['run_count'] == 0
+    assert listed['discovery'] == {
+        'source_names': [], 'version_count': 0, 'matching_runs': 0,
+        'last_activity': listed['created'],
+    }
+
+
+def discovery_project(c, pid):
+    response = c.get('/api/projects')
+    assert response.status_code == 200, response.text
+    return next(item for item in response.json() if item['id'] == pid)
+
+
+def discovery_run(root, pid, files, updated):
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        db.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?,?)',
+                   ('fox-' + uuid.uuid4().hex[:20], pid, digest(files),
+                    'ATTENTION', 'Synthetic discovery run; not a ready output.',
+                    1, updated, None))
+
+
+def test_project_discovery_tracks_selected_version_and_matching_runs(client, monkeypatch):
+    from fox import source_history
+    c, root, pid = client
+    upload(c, pid, sources('A'))
+    first = selected(c, pid)
+    second_files = sources('B') + [('new_fmb.xml', b'<FormModule Name="NEW"/>')]
+    upload(c, pid, second_files)
+    second = selected(c, pid)
+    discovery_run(root, pid, sources('A'), 1)
+    discovery_run(root, pid, second_files, 2)
+    discovery_run(root, pid, second_files, 3)
+    original = source_history.selected_sources
+    calls = []
+    def checked_once(db, project_id):
+        calls.append(project_id)
+        return original(db, project_id)
+    monkeypatch.setattr(source_history, 'selected_sources', checked_once)
+    listed = discovery_project(c, pid)
+    assert calls == [pid]
+    assert listed['file_count'] == 3 and listed['run_count'] == 3
+    assert listed['discovery']['source_names'] == ['new_fmb.xml', 'main.xml', 'shared.sql']
+    assert listed['discovery']['matching_runs'] == 2
+    assert listed['discovery']['version_count'] == 2
+    assert select(c, pid, first['id'], second['id']).status_code == 200
+    calls.clear()
+    listed = discovery_project(c, pid)
+    assert calls == [pid]
+    assert listed['file_count'] == 2 and listed['run_count'] == 3
+    assert listed['discovery']['source_names'] == ['main.xml', 'shared.sql']
+    assert listed['discovery']['matching_runs'] == 1
+    assert listed['discovery']['version_count'] == 2
+
+
+def test_project_discovery_caps_prioritized_names_without_limiting_counts(client):
+    c, _, pid = client
+    filenames = [f'helper{i:02}.txt' for i in range(52)] + [
+        'z_fmb.xml', 'A_FMB.XML', 'Z.xml', 'a.xml',
+    ]
+    files = [(name, b'<FormModule Name="SYNTHETIC"/>' if name.lower().endswith('.xml')
+              else b'Synthetic fixture only.') for name in filenames]
+    upload(c, pid, files[:50])
+    upload(c, pid, files[50:])
+    listed = discovery_project(c, pid)
+    names = listed['discovery']['source_names']
+    assert names == ['A_FMB.XML', 'z_fmb.xml', 'a.xml', 'Z.xml'] + [
+        f'helper{i:02}.txt' for i in range(46)]
+    assert len(names) == 50 and listed['file_count'] == 56
+    assert listed['discovery']['version_count'] == 2
+    assert listed['discovery']['matching_runs'] == listed['run_count'] == 0
+
+
+def test_project_discovery_is_scoped_and_does_not_write_or_reorder(client):
+    c, root, pid = client
+    other, hidden = new_project(c), new_project(c)
+    # Identical filenames, and even identical digests, cannot share runs.
+    for project_id in (pid, other, hidden):
+        upload(c, project_id, sources('A'))
+    upload(c, other, sources('B'))
+    discovery_run(root, other, sources('A'), 9000000000)
+    discovery_run(root, hidden, sources('A'), 9000000001)
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        db.execute('UPDATE projects SET owner=? WHERE id=?', ('another-owner', hidden))
+        db.execute('UPDATE projects SET created=1 WHERE id=?', (pid,))
+        db.execute('UPDATE projects SET created=2 WHERE id=?', (other,))
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        before = list(db.iterdump())
+    before_jobs = job_files(root)
+    response = c.get('/api/projects')
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    assert [row['id'] for row in rows] == [other, pid]
+    by_id = {row['id']: row for row in rows}
+    assert by_id[pid]['run_count'] == by_id[pid]['discovery']['matching_runs'] == 0
+    assert by_id[other]['run_count'] == 1
+    assert by_id[other]['discovery']['matching_runs'] == 0
+    assert by_id[pid]['discovery']['version_count'] == 1
+    assert by_id[other]['discovery']['version_count'] == 2
+    assert by_id[pid]['discovery']['last_activity'] < 9000000000
+    assert by_id[other]['discovery']['last_activity'] == 9000000000
+    for row in rows:
+        assert set(row['discovery']) == {'source_names', 'version_count', 'matching_runs', 'last_activity'}
+        assert 'text' not in row and 'artifact' not in row and 'approval' not in row
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        assert list(db.iterdump()) == before
+    assert job_files(root) == before_jobs
+
+
+@pytest.mark.parametrize('latest', ['created', 'selection', 'version', 'run'])
+def test_project_discovery_last_activity_uses_all_history_not_only_selected(client, latest):
+    c, root, pid = client
+    upload(c, pid, sources('A'))
+    first = selected(c, pid)
+    upload(c, pid, sources('B'))
+    second = selected(c, pid)
+    assert select(c, pid, first['id'], second['id']).status_code == 200
+    # A run for the unselected version still contributes activity, not a
+    # current-files match or any generated/accepted claim.
+    discovery_run(root, pid, sources('B'), 9000000000 if latest == 'run' else 1)
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        db.execute('UPDATE projects SET created=? WHERE id=?',
+                   (9000000000 if latest == 'created' else 1, pid))
+        db.execute('UPDATE project_source_selection SET updated=? WHERE project=?',
+                   (9000000000 if latest == 'selection' else 1, pid))
+        newest_version = db.execute('SELECT MAX(created) FROM source_sets WHERE project=?', (pid,)).fetchone()[0]
+    listed = discovery_project(c, pid)
+    assert listed['discovery']['last_activity'] == (newest_version if latest == 'version' else 9000000000)
+    assert listed['discovery']['matching_runs'] == 0 and listed['run_count'] == 1
+
+
+def test_project_discovery_keeps_selected_source_integrity_gate(client):
+    c, root, pid = client
+    upload(c, pid, sources('A'))
+    with sqlite3.connect(root / 'fox.sqlite3') as db:
+        db.execute('UPDATE sources SET text=? WHERE project=? AND name=?',
+                   ('Tampered synthetic content.', pid, 'main.xml'))
+    response = c.get('/api/projects')
+    assert response.status_code == 409, response.text
+    assert 'main.xml' not in response.text and 'Tampered' not in response.text
 
 
 def test_upload_revisions_exist_before_any_processing_and_preserve_A(client):

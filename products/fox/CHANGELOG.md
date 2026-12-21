@@ -239,6 +239,21 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.75.0] - 2026-12-21
+
+### [feature] Find saved projects by their original Forms filenames
+
+Impact: Search by filename or team, filter by run history and return to the
+same list after reviewing a project. Recent project activity appears first.
+Change: Show names from the verified current source set and distinguish runs
+with matching content from other attempts. Opening a card still checks the
+project and saved evidence independently.
+Delivery: Source only; no public deployment, new build or APEX import.
+Verification: Project selection, owner boundaries, historical versions,
+same-name search, navigation to saved output and mobile browser checks.
+Remaining: Filename search covers up to 50 selected files per project.
+Run counts do not imply export readiness or business acceptance.
+
 ## [0.74.0] - 2026-12-21
 
 ### [feature] Find the routine behind a button or field

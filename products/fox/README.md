@@ -1,5 +1,9 @@
 # FOX: Form to APEX
 
+**Find saved work (0.75.0):** Search by project, team or selected
+filename, including a prepared form's original .fmb name. Filter by run
+history, open the project and choose **View saved output** when available.
+
 **Where a routine is used (0.74.0):** Before generation, see the calling
 button, field or program unit and check whether supplied package files
 name the expected routine. [Example: the Approve button](docs/fox-user-guide.md#example-the-approve-button).

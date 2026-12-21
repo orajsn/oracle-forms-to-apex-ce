@@ -1,9 +1,9 @@
 {
-  "version": "0.74.0",
+  "version": "0.75.0",
   "released_on": "2026-12-21",
-  "title": "See which buttons and fields call a routine",
+  "title": "Find a project by its Forms filename",
   "changes": [
-    "Review the calling field or button, check package and library evidence, then add readable definitions or leave the behavior for review."
+    "Search selected files, filter by run history and return to the same project list. See which runs used the selected files."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

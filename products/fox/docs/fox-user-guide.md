@@ -5,6 +5,23 @@ and their readable dependencies into that project; create separate projects for
 separate applications. Selected supported forms become pages in one APEX app,
 not one unrelated app per uploaded file.
 
+## Find the right project
+
+Search **Your projects** by name, team, description or a filename in the
+selected version. For example, `ORDERS.fmb` also finds `ORDERS_fmb.xml`.
+The search covers up to 50 selected filenames per project, prepared Forms
+first. It does not search inside source code, unconfirmed preparations or
+unselected versions.
+
+Use **With runs** to find projects with recorded attempts, including
+unfinished attempts. A count is not proof that a download is ready. Cards
+show runs with the current file contents separately from runs with other
+files. Open the project to check actual results. Use **Source history and
+preparation receipt** to inspect earlier versions if needed.
+
+**All projects** takes you back to the same search during this session.
+Choose **Clear filters** to reset the view. Signing out clears the search.
+
 ## Short demo: one FMB to an APEX download
 
 Use the hosted export-only workflow with Forms preparation and SQL export

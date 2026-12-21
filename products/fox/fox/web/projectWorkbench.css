@@ -193,8 +193,21 @@
 .fox-workbench .fw-empty h2{font-size:21px}
 .fox-workbench .fw-empty p{max-width:590px;margin-left:auto;margin-right:auto}
 .fox-workbench .fw-project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:18px}
-.fox-workbench .fw-project-card{display:block;background:#fff;border:1px solid var(--fw-border);padding:23px;text-align:left;color:var(--fw-ink);min-height:230px;border-radius:12px}
+.fox-workbench .fw-project-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:6px;background:#fff;border:1px solid var(--fw-border);padding:20px;text-align:left;color:var(--fw-ink);min-width:0;min-height:230px;border-radius:12px;overflow-wrap:anywhere}
+.fox-workbench .fw-project-card:hover:not(:disabled){background:#f6faf3;border-color:#819b83}
+.fox-workbench.fw-dashboard .fw-search{width:260px}
+.fox-workbench.fw-dashboard{margin-bottom:20px}
+.fox-workbench .fw-project-card .fw-card-top{margin-bottom:10px;font-weight:400;font-size:12px}
+.fox-workbench .fw-card-top time{margin-right:auto;margin-left:8px;color:var(--fw-muted)}
+.fox-workbench .fw-source-names span{display:flex;align-items:baseline;gap:6px}
+.fox-workbench .fw-source-names svg{flex-shrink:0}
+.fox-workbench .fw-project-card .fw-card-meta{margin-top:auto}
+.fox-workbench .fw-project-card .fw-discovery-meta{margin:0;font-weight:400}
+@media(max-width:760px){.fox-workbench.fw-dashboard .fw-search{width:100%;max-width:none}.fox-workbench .fw-project-filters{width:100%;margin-top:12px}}
 .fox-workbench .fw-project-card h3{font-size:20px;line-height:1.35}
+.fox-workbench .fw-project-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.fox-workbench .fw-project-filters select{padding:9px;border:1px solid var(--fw-border);border-radius:6px;background:#fff;max-width:100%}
+.fox-workbench .fw-source-names,.fox-workbench .fw-discovery-meta{font-size:12px;color:var(--fw-muted);overflow-wrap:anywhere;margin:10px 0}
 .fox-workbench .fw-project-card p{font-size:13px;font-weight:400;min-height:43px}
 .fox-workbench .fw-card-top{display:flex;align-items:center;justify-content:space-between;color:#6b876b;margin-bottom:23px}
 .fox-workbench .fw-card-meta{display:flex;justify-content:space-between;gap:13px;border-top:1px solid #e5eadf;padding-top:14px;font-size:12px;font-weight:400;color:var(--fw-muted)}

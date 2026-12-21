@@ -669,9 +669,30 @@ def create_app(data_dir: Path | None = None, enable_worker: bool = True, *,
         who=owner(request)
         with db() as c:
             c.execute('BEGIN')
-            rows = [dict(r) for r in c.execute('SELECT p.*,(SELECT COUNT(*) FROM runs WHERE project=p.id) AS run_count FROM projects p WHERE owner=? ORDER BY created DESC',(who,))]
+            rows = [dict(r) for r in c.execute('SELECT p.* FROM projects p WHERE owner=? ORDER BY created DESC',(who,))]
             for row in rows:
-                row['file_count'] = len(source_history.selected_sources(c, row['id']))
+                files = source_history.selected_sources(c, row['id'])
+                row['file_count'] = len(files)
+                # The complete selected set was verified above. Hash metadata
+                # only: listing projects must not assess source contents or
+                # interpret saved artifacts as evidence of a ready result.
+                source_hash = source_history._hash(files)
+                versions = c.execute('SELECT COUNT(*) AS count,MAX(created) AS latest FROM source_sets WHERE project=?',
+                                     (row['id'],)).fetchone()
+                selection = c.execute('SELECT updated FROM project_source_selection WHERE project=?',
+                                      (row['id'],)).fetchone()
+                runs = c.execute('SELECT COUNT(*) AS total,COUNT(CASE WHEN source_hash=? THEN 1 END) AS matching,MAX(updated) AS latest FROM runs WHERE project=?',
+                                 (source_hash, row['id'])).fetchone()
+                row['run_count'] = runs['total']
+                names = sorted((item['name'] for item in files), key=lambda name: (
+                    0 if name.lower().endswith('_fmb.xml') else 1 if name.lower().endswith('.xml') else 2,
+                    name.casefold(), name))
+                row['discovery'] = {
+                    'source_names': names[:50],
+                    'version_count': versions['count'],
+                    'matching_runs': runs['matching'],
+                    'last_activity': max(row['created'], selection['updated'], versions['latest'] or 0, runs['latest'] or 0),
+                }
             return rows
     @app.post('/api/projects',status_code=201)
     def add_project(body:ProjectInput,request:Request):
