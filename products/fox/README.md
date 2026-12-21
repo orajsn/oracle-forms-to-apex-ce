@@ -1,5 +1,11 @@
 # FOX: Form to APEX
 
+Start here: [one FMB to a downloadable APEX prototype](docs/fox-user-guide.md#short-demo-one-fmb-to-an-apex-download).
+
+**Recover an SQL request (0.72.0):** In **Output**, use **Check SQL status**
+to look up a delayed export. Checking never starts another build.
+[When to retry](docs/apex-sql.md#recover-an-interrupted-request).
+
 **Download setup ZIP (0.71.0):** When APEX SQL is ready, download just the
 application or take its [complete setup bundle](docs/apex-sql.md#download-the-setup-zip).
 The ZIP keeps one run's SQL files, instructions, version and remaining work

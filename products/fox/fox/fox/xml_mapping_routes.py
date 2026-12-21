@@ -2,7 +2,7 @@
 import uuid
 import time
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
@@ -153,6 +153,24 @@ def attach_xml_mapping_routes(app, *, root, db, project, fresh=False):
         if payload is None:
             raise HTTPException(404, 'This saved run has no interface CSV.')
         return payload
+
+    @app.get('/api/projects/{pid}/xml-mapping/runs/{rid}/apex-sql')
+    def sql_status(pid: str, rid: str, request: Request,
+                   package_sha256: str = Query(pattern=r'^[a-f0-9]{64}$')):
+        project(request,pid)
+        with db() as c:
+            c.execute('BEGIN')
+            run=get_run(c,pid,rid)
+            try:
+                snap,_=jobs.load_snapshot(c,root,run)
+                exports.require(selected(c,pid)==(run['source_hash'],snap['selected_source_set_id']))
+                state=exports.recovery_status(c,root,run,package_sha256)
+                exports.require(state is not None)
+            except (ValueError,OSError,TypeError,KeyError,RuntimeError):
+                raise HTTPException(409,'SQL status could not be verified for the current source. No operation was repeated.') from None
+            return dict(id=run['id'],project_id=pid,source_hash=run['source_hash'],
+                        selected_source_set_id=snap['selected_source_set_id'],
+                        package_sha256=package_sha256,apex_sql=state)
 
     @app.post('/api/projects/{pid}/xml-mapping/runs/{rid}/apex-sql', status_code=202)
     def prepare_sql(pid: str, rid: str, body: ExportRequest, request: Request):

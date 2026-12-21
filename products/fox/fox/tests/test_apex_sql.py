@@ -69,6 +69,7 @@ def test_failed_build_stays_closed(client,monkeypatch):
         raise RuntimeError('possible import')
     assert sql.process(connection(root),root,stop)
     assert c.post(url,json=body).json()['state']=='attention'
+    status_read(c,root,run,url,'attention')
     assert not sql.process(connection(root),root,built)
     assert c.get(url+'/application.sql').status_code==409
     assert c.get(url+'/bundle.zip').status_code==409
@@ -85,6 +86,7 @@ def test_interrupted_claim_is_not_retried(client,monkeypatch):
     assert c.get(url+'/bundle.zip').status_code==409
     sql.interrupted(db)
     assert c.post(url,json=body).json()['state']=='attention'
+    status_read(c,root,run,url,'attention')
     assert not sql.process(db,root,built)
     assert c.get(url+'/bundle.zip').status_code==409
 
@@ -226,3 +228,180 @@ def test_setup_bundle_authentication_and_run_project_isolation(client, monkeypat
     assert c.get(url+'/bundle.zip').status_code == 404
     c.cookies.clear()
     assert c.get(url+'/bundle.zip').status_code == 401
+
+
+def retained_state(root):
+    with connection(root)() as db:
+        rows = list(db.iterdump())
+    files = {str(p.relative_to(root)): p.read_bytes()
+             for p in (root/'jobs').rglob('*') if p.is_file()}
+    return rows, files
+
+
+def status_read(c, root, run, url, state):
+    before = retained_state(root)
+    response = c.get(url, params={'package_sha256': run['package_sha256']})
+    assert response.status_code == 200, response.text
+    value = response.json()
+    assert set(value) == {'id', 'project_id', 'source_hash', 'selected_source_set_id',
+                          'package_sha256', 'apex_sql'}
+    assert value == dict(id=run['id'], project_id=run['project_id'],
+                         source_hash=run['source_hash'],
+                         selected_source_set_id=run['selected_source_set_id'],
+                         package_sha256=run['package_sha256'], apex_sql=value['apex_sql'])
+    assert (value['apex_sql']['state'] if value['apex_sql'] else None) == state
+    assert retained_state(root) == before
+    return value['apex_sql']
+
+
+def test_sql_recovery_readonly_transitions_and_compact_contract(client, monkeypatch):
+    c, root, pid, run, url, body = prepared(client, monkeypatch)
+    original = sql.jobs.checked_output
+    calls = []
+    def counted(*args, **kwargs):
+        calls.append(True)
+        return original(*args, **kwargs)
+    def forbidden(*args, **kwargs):
+        pytest.fail('Status must not submit, build, compile or construct a full run report')
+    monkeypatch.setattr(sql.jobs, 'checked_output', counted)
+    monkeypatch.setattr(sql.jobs, 'public_run', forbidden)
+    monkeypatch.setattr(sql.jobs.xml_mapping, 'validate_offline', forbidden)
+    monkeypatch.setattr(sql.jobs.xml_mapping, 'validate_xml_package', forbidden)
+    status_read(c, root, run, url, 'available')
+    assert len(calls) == 1
+    assert c.post(url, json=body).json() == {'state': 'queued'}
+    calls.clear()
+    for _ in range(2):
+        status_read(c, root, run, url, 'queued')
+    assert not calls
+    def observe_build(path):
+        calls.clear()
+        for _ in range(2):
+            status_read(c, root, run, url, 'building')
+        assert not calls
+        built(path)
+    assert sql.process(connection(root), root, observe_build)
+    monkeypatch.setattr(sql, 'submit', forbidden)
+    monkeypatch.setattr(sql, 'process', forbidden)
+    calls.clear()
+    ready = status_read(c, root, run, url, 'ready')
+    assert ready['app_id'] == 123 and len(calls) == 1
+    assert set(ready) == {'state', 'app_id', 'apex_version', 'sha256', 'sample'}
+    status_read(c, root, run, url, 'ready')
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize('phase', ['available', 'queued', 'ready'])
+def test_sql_recovery_digest_and_project_isolation(client, monkeypatch, phase):
+    from test_source_history_api import new_project
+    c, root, pid, run, url, body = prepared(client, monkeypatch)
+    if phase != 'available':
+        assert c.post(url, json=body).status_code == 202
+    if phase == 'ready':
+        assert sql.process(connection(root), root, built)
+    wrong = {**run, 'package_sha256': '0'*64}
+    status_read(c, root, wrong, url, 'attention')
+    status_read(c, root, run, url, phase)
+    other = new_project(c)
+    params = {'package_sha256': run['package_sha256']}
+    assert c.get(url.replace(pid, other), params=params).status_code == 404
+    assert c.get(url.replace(run['id'], 'fox-'+'0'*20), params=params).status_code == 404
+    with connection(root)() as db:
+        db.execute('UPDATE projects SET owner=? WHERE id=?', ('synthetic-other', pid))
+    assert c.get(url, params=params).status_code == 404
+    c.cookies.clear()
+    assert c.get(url, params=params).status_code == 401
+
+
+@pytest.mark.parametrize('damage', ['snapshot', 'package', 'receipt', 'sql', 'history', 'run'])
+def test_sql_recovery_corrupt_evidence_never_replays(client, monkeypatch, damage):
+    c, root, pid, run, url = ready_bundle(client, monkeypatch)
+    job = sql.jobs.job_path(root, run['id'])
+    paths = {'snapshot': job/'source-snapshot.json',
+             'package': job/'xml-mapping'/'apexlang.zip',
+             'receipt': sql.location(root, run)/'receipt.json',
+             'sql': sql.location(root, run)/'application.sql'}
+    if damage in paths:
+        paths[damage].write_bytes(b'corrupt synthetic evidence')
+    else:
+        with connection(root)() as db:
+            if damage == 'history':
+                db.execute('UPDATE events SET action=? WHERE object_id=? AND action=?',
+                           (sql.QUEUED+'0'*64, run['id'], sql.QUEUED+sql.jobs.sha(sql.jobs.encoded(
+                               sql.binding(dict(project=pid, id=run['id'], source_hash=run['source_hash']),
+                                           run['package_sha256'])))))
+            else:
+                db.execute("UPDATE runs SET state='PROCESSING' WHERE id=?", (run['id'],))
+    def forbidden(*args, **kwargs):
+        pytest.fail('Reading corrupt evidence must never replay an operation')
+    monkeypatch.setattr(sql, 'submit', forbidden)
+    monkeypatch.setattr(sql, 'process', forbidden)
+    if damage in {'snapshot', 'run'}:
+        before = retained_state(root)
+        assert c.get(url, params={'package_sha256': run['package_sha256']}).status_code == 409
+        assert before == retained_state(root)
+    else:
+        status_read(c, root, run, url, 'attention')
+
+
+@pytest.mark.parametrize('orphan', ['directory', 'file', 'symlink'])
+def test_sql_recovery_without_history_blocks_orphan_build(client, monkeypatch, orphan):
+    c, root, pid, run, url, body = prepared(client, monkeypatch)
+    path = sql.location(root, run)
+    if orphan == 'directory':
+        path.mkdir()
+    elif orphan == 'file':
+        path.write_bytes(b'synthetic orphan')
+    else:
+        try:
+            path.symlink_to(path.parent/'missing-synthetic-target', target_is_directory=True)
+        except OSError:
+            pytest.skip('Host cannot create synthetic symlink')
+    status_read(c, root, run, url, 'attention')
+
+    before = retained_state(root)
+    assert c.post(url, json=body).status_code == 409
+    assert before == retained_state(root)
+
+
+def test_sql_recovery_checks_current_source_and_version(client, monkeypatch):
+    from test_source_history_api import upload
+    c, root, pid, run, url, body = prepared(client, monkeypatch)
+    params = {'package_sha256': run['package_sha256']}
+    with monkeypatch.context() as scoped:
+        scoped.setattr(sql.source_history, 'selected_source_set_id', lambda *args: 'ss-'+'f'*32)
+        assert c.get(url, params=params).status_code == 409
+    status_read(c, root, run, url, 'available')
+    upload(c, pid, [('another.sql', b'CREATE TABLE EXAMPLE (ID NUMBER);')])
+    before = retained_state(root)
+    assert c.get(url, params=params).status_code == 409
+    assert before == retained_state(root)
+
+
+def test_sql_recovery_requires_digest_and_reports_disabled(client, monkeypatch):
+    c, root, pid, run, url, body = prepared(client, monkeypatch)
+    before = retained_state(root)
+    assert c.get(url).status_code == 422
+    for digest in ('short', 'A'*64, '../application.sql'):
+        assert c.get(url, params={'package_sha256': digest}).status_code == 422
+    assert retained_state(root) == before
+    monkeypatch.delenv('FOX_SQL_ENABLED')
+    assert c.get(url, params={'package_sha256': run['package_sha256']}).status_code == 409
+    assert retained_state(root) == before
+
+
+@pytest.mark.parametrize('field', ['project', 'run', 'source', 'package'])
+def test_sql_recovery_pending_requires_exact_admission_binding(client, monkeypatch, field):
+    c, root, pid, run, url, body = prepared(client, monkeypatch)
+    assert c.post(url, json=body).status_code == 202
+    row = dict(project=pid, id=run['id'], source_hash=run['source_hash'])
+    binding = sql.binding(row, run['package_sha256'])
+    binding[field] = 'wrong-synthetic-binding'
+    with connection(root)() as db:
+        db.execute('UPDATE events SET action=? WHERE object_id=? AND action LIKE ?',
+                   (sql.QUEUED+sql.jobs.sha(sql.jobs.encoded(binding)), run['id'], sql.QUEUED+'%'))
+    def forbidden(*args, **kwargs):
+        pytest.fail('Untrusted admission must not reconstruct a package or submit')
+    monkeypatch.setattr(sql.jobs, 'checked_output', forbidden)
+    monkeypatch.setattr(sql, 'submit', forbidden)
+    status_read(c, root, run, url, 'attention')

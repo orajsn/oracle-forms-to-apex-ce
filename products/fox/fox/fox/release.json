@@ -1,9 +1,9 @@
 {
-  "version": "0.71.0",
+  "version": "0.72.0",
   "released_on": "2026-12-21",
-  "title": "Download the application and its matching setup files together",
+  "title": "Check SQL preparation without starting another build",
   "changes": [
-    "Use Download APEX SQL for the application alone, or Download setup ZIP for the application, schema, available sample data, instructions and remediation."
+    "See whether the export is queued, building or ready. Check the saved request after an interruption and retry only when FOX confirms no build was recorded."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

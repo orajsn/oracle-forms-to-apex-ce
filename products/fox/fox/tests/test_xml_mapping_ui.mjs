@@ -3,6 +3,107 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import {c
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),modules=process.env.FOX_TEST_NODE_MODULES,browserModules=process.env.FOX_TEST_BROWSER_MODULES;
 const consent='I agree to process these files on the FOX server and generate a partial APEX package using synthetic data.';
 const pid='a'.repeat(32),hash='b'.repeat(64),sid='ss-'+'c'.repeat(32),rid='fox-'+'d'.repeat(20);
+test('SQL recovery reads bound status without replaying an ambiguous preparation',{timeout:90000},async()=>{
+ assert.ok(modules&&browserModules);
+ const {build}=createRequire(path.join(modules,'../package.json'))('esbuild');
+ const {chromium}=createRequire(path.join(browserModules,'../package.json'))('playwright');
+ const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import Sql from './web/ApexSqlDownload';import './web/style.css';import './web/projectWorkbench.css';import './web/xmlMapping.css';const root=createRoot(document.getElementById('root'));window.showSql=(run)=>root.render(<div className="fox-workbench xml-mapping"><Sql run={run} zip={'/api/projects/'+run.project_id+'/xml-mapping/runs/'+run.id+'/download'} disabled={false}/></div>);window.unmountSql=()=>root.render(null);`;
+ const built=await build({absWorkingDir:root,stdin:{contents:entry,resolveDir:root,loader:'tsx'},bundle:true,write:false,outfile:'fixture.js',nodePaths:[modules],format:'iife'});
+ const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text,css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;
+ const output=process.env.FOX_UI_ARTIFACT_DIR;assert.ok(output);await mkdir(output,{recursive:true});
+ const browser=await chromium.launch({...(process.platform==='win32'?{channel:'msedge'}:{}),headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://localhost');await page.clock.install();
+  await page.addStyleTag({content:css});await page.addScriptTag({content:js});
+  const run={id:rid,project_id:pid,source_hash:hash,selected_source_set_id:sid,package_sha256:'e'.repeat(64),current_source:true,apex_sql:{state:'available'}};
+  await page.evaluate(run=>{
+   window.sqlRun=run;window.sqlFixture={calls:[],state:{state:'queued'},override:{},lost:true};
+   window.fetch=async(input,init={})=>{
+    const f=window.sqlFixture,url=new URL(String(input),location.href),method=init.method||'GET';
+    f.calls.push({method,path:url.pathname,digest:url.searchParams.get('package_sha256'),credentials:init.credentials,body:init.body?JSON.parse(init.body):null});
+    if(method==='POST'){
+     if(f.lost)throw Error('Synthetic lost POST response');
+     return new Response(JSON.stringify(f.state),{status:200});
+    }
+    if(f.holdRead){
+     f.holdRead=false;
+     await new Promise(resolve=>{f.releaseRead=resolve;});
+    }
+    return new Response(JSON.stringify({id:run.id,project_id:run.project_id,source_hash:run.source_hash,selected_source_set_id:run.selected_source_set_id,package_sha256:run.package_sha256,apex_sql:f.state,...f.override}),{status:200});
+   };
+   window.showSql(run);
+  },run);
+  const check=page.getByRole('button',{name:'Check SQL status',exact:true});
+  const retry=page.getByRole('button',{name:'Retry SQL preparation',exact:true});
+  const download=page.getByRole('link',{name:'Download APEX SQL',exact:true});
+  const counts=()=>page.evaluate(()=>({posts:window.sqlFixture.calls.filter(c=>c.method==='POST').length,gets:window.sqlFixture.calls.filter(c=>c.method==='GET').length}));
+  const noDownload=async()=>{assert.equal(await download.count(),0);assert.equal(await page.getByRole('link',{name:'Download setup ZIP',exact:true}).count(),0);};
+  await page.getByRole('button',{name:'Prepare APEX SQL',exact:true}).click();
+  await check.waitFor();assert.deepEqual(await counts(),{posts:1,gets:0});await noDownload();
+  await check.click();await page.getByText(/SQL preparation queued/).waitFor();
+  assert.equal((await counts()).posts,1);assert.ok((await counts()).gets>=1);await noDownload();
+  await page.screenshot({path:path.join(output,'sql-recovery-mobile.png'),fullPage:true});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.evaluate(()=>{window.sqlFixture.state={state:'building'};});
+  await check.click();await page.getByText(/Building the APEX SQL export/).waitFor();await noDownload();assert.equal((await counts()).posts,1);
+  // A remount must reconcile the pending marker even when overview still says available.
+  await page.evaluate(()=>window.unmountSql());await page.waitForFunction(()=>!document.querySelector('section'));
+  const beforeRemount=await counts();await page.evaluate(()=>window.showSql(window.sqlRun));
+  await page.waitForFunction(n=>window.sqlFixture.calls.filter(c=>c.method==='GET').length>n,beforeRemount.gets);
+  await check.waitFor();assert.equal((await counts()).posts,1);await noDownload();
+  await page.evaluate(()=>{window.sqlFixture.state={state:'ready',app_id:567891234,sha256:'f'.repeat(64),sample:true,apex_version:'26.1.6'};});
+  await check.click();await download.waitFor();
+  assert.equal(await download.getAttribute('href'),`/api/projects/${pid}/xml-mapping/runs/${rid}/apex-sql/application.sql`);
+  assert.equal((await counts()).posts,1);
+  // Every status read uses the compact authenticated endpoint, never the full run route.
+  const reads=await page.evaluate(()=>window.sqlFixture.calls.filter(c=>c.method==='GET'));
+  for(const read of reads){assert.equal(read.path,`/api/projects/${pid}/xml-mapping/runs/${rid}/apex-sql`);assert.equal(read.digest,run.package_sha256);assert.equal(read.credentials,'same-origin');}
+  // New isolated attempts exercise non-admission and fail-closed binding checks.
+  const reset=async()=>{
+   await page.evaluate(()=>window.unmountSql());await page.waitForFunction(()=>!document.querySelector('section'));
+   await page.evaluate(()=>{sessionStorage.clear();window.sqlFixture.state={state:'available'};window.sqlFixture.override={};window.sqlFixture.lost=true;window.showSql(window.sqlRun);});
+   await page.getByRole('button',{name:'Prepare APEX SQL',exact:true}).click();await check.waitFor();
+  };
+  await reset();const beforeAvailable=await counts();await check.click();await retry.waitFor();
+  assert.equal((await counts()).posts,beforeAvailable.posts);await noDownload();
+  await page.evaluate(()=>{window.sqlFixture.lost=false;window.sqlFixture.state={state:'queued'};});
+  await retry.click();await check.waitFor();assert.equal((await counts()).posts,beforeAvailable.posts+1);await noDownload();
+  // A delayed server response claiming no build cannot roll a queued request back.
+  await page.evaluate(()=>{window.sqlFixture.state={state:'available'};});
+  await check.click();await page.getByRole('alert').waitFor();
+  assert.equal(await retry.count(),0);
+  const beforeSlow=await counts();
+  await page.evaluate(()=>{window.sqlFixture.holdRead=true;});
+  await check.click();
+  await page.waitForFunction(()=>Boolean(window.sqlFixture.releaseRead));
+  await page.clock.fastForward(31000);
+  await page.getByRole('alert').waitFor();
+  assert.equal(await check.isEnabled(),true);
+  await page.evaluate(()=>{window.sqlFixture.state={state:'building'};});
+  await check.click();await page.getByText(/Building the APEX SQL export/).waitFor();
+  await page.evaluate(()=>{window.sqlFixture.state={state:'available'};window.sqlFixture.releaseRead();});
+  await page.getByText(/Building the APEX SQL export/).waitFor();
+  assert.equal(await retry.count(),0);assert.equal((await counts()).posts,beforeSlow.posts);
+  // One automatic check updates this run. A stale overview cannot displace the ready result.
+  await page.evaluate(()=>{window.sqlFixture.state={state:'ready',app_id:567891234,sha256:'f'.repeat(64),sample:true,apex_version:'26.1.6'};});
+  await page.clock.fastForward(5100);await download.waitFor();
+  await page.evaluate(()=>window.showSql({...window.sqlRun,apex_sql:{state:'queued'}}));
+  await page.clock.fastForward(5100);assert.equal(await download.count(),1);
+  assert.equal((await counts()).posts,beforeSlow.posts);
+  for(const override of [{project_id:'1'.repeat(32)},{id:'fox-'+'1'.repeat(20)},{source_hash:'1'.repeat(64)},{selected_source_set_id:'ss-'+'1'.repeat(32)},{package_sha256:'1'.repeat(64)}]){
+   await reset();await page.evaluate(override=>{window.sqlFixture.override=override;window.sqlFixture.state={state:'ready',app_id:567891234,sha256:'f'.repeat(64),sample:true,apex_version:'26.1.6'};},override);
+   const before=await counts();await check.click();await page.getByRole('alert').waitFor();
+   await noDownload();assert.equal(await retry.count(),0);assert.equal((await counts()).posts,before.posts);
+  }
+  await reset();await page.evaluate(()=>{window.sqlFixture.state={state:'attention'};});
+  const beforeAttention=await counts();await check.click();await page.getByText(/SQL preparation needs operator review/).waitFor();
+  await noDownload();assert.equal(await retry.count(),0);assert.equal((await counts()).posts,beforeAttention.posts);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
 test('mapping and whole workbench protect uncertain requests and source-bound results',{timeout:90000},async()=>{
  assert.ok(modules&&browserModules);const {build}=createRequire(path.join(modules,'../package.json'))('esbuild'),{chromium}=createRequire(path.join(browserModules,'../package.json'))('playwright');
  const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import Mapping from './web/XmlMappingConversion';import Workbench from './web/ProjectWorkbench';import './web/style.css';const root=createRoot(document.getElementById('root'));const source={project_id:'${pid}',source_hash:'${hash}',selected_source_set_id:'${sid}'};window.showMapping=(s=source)=>root.render(<div className="fox-workbench"><Mapping key={s.source_hash} projectId="${pid}" source={s} busy={false}/></div>);window.showWorkbench=(runs=[])=>root.render(<Workbench exportOnly={true} project={{id:'${pid}',name:'Synthetic project',customer:'Synthetic'}} source={source} plan={null} runs={runs} versions={[{id:'${sid}',label:'Current',source_hash:'${hash}',file_count:1}]} capabilities={{upload:{enabled:true},select_version:{enabled:true}}} processingNotice="Synthetic" onUpload={async()=>({status:'confirmed'})} onSelectVersion={async()=>({status:'confirmed'})} onRefresh={async()=>({status:'confirmed'})}/>);`;

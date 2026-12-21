@@ -6,6 +6,28 @@ build workspace. It does not install an application in a customer database.
 Wait for **Download APEX SQL** or reopen the saved result later. Use the
 original ZIP for mapping details, not as the App Builder SQL file.
 
+## Recover an interrupted request
+
+1. Open the same project and source version. Use **View saved output**
+   or **Output**. The APEXlang package and the SQL export are separate.
+2. **Queued** means FOX recorded the request. **Building** means a worker
+   claimed it; this does not prove an application was installed. Wait or
+   choose **Check SQL status**. Automatic checks stop after 120 attempts
+   or a read error. Checking reads status only.
+3. After a lost response, keep the tab and reopen Output. FOX checks the
+   saved request for that version. **Retry SQL preparation** is offered
+   only after an explicit status read finds no recorded build. It requires
+   a click and uses the original run and package. Never retry by generating
+   another package.
+4. **Needs operator review** means the build outcome or its evidence needs
+   investigation. Give the operator the run ID; do not delete or repeat the
+   build. If SQL is ready, download the existing SQL or setup ZIP.
+
+The browser stores a per-run marker in session storage, not credentials.
+Closing the tab can remove the marker. Server-side deduplication and build
+history remain authoritative. A status check for a different source version
+or package cannot authorize a download or a build.
+
 ## Download the setup ZIP
 
 Open **Output** for the saved source version. **Download APEX SQL** gives

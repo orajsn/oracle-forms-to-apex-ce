@@ -5,10 +5,50 @@ and their readable dependencies into that project; create separate projects for
 separate applications. Selected supported forms become pages in one APEX app,
 not one unrelated app per uploaded file.
 
+## Short demo: one FMB to an APEX download
+
+Use the hosted export-only workflow with Forms preparation and SQL export
+configured (source version 0.72.0). Check the version served by your site.
+Use only an approved demo file. Never upload credentials or production data.
+For a presentation, also open an existing result from the same source so you
+can identify it as a saved example if the live build takes time.
+
+1. **Upload.** Choose **New project**, name the application, then **Create
+   project**. Drop one FMB and choose **Prepare FMB**. The server extracts
+   the file. If the connection drops, return to **Upload** and use **Check
+   preparation status**. Do not upload the same file again.
+2. **Review.** Choose **Next**, then expand **Related files and where used**.
+   Search for a field or event. A reference is not proof something is missing.
+   Use **Add supporting files** for readable XML, PLD, SQL, PKS or PKB, then
+   **Upload and review**. Earlier versions stay available. You can leave
+   unresolved business decisions for review when a prototype is supported.
+3. **Generate.** Review the synthetic-data scope, acknowledge it once and
+   choose **Generate APEX package**. Show the generated and unfinished counts.
+   A validated APEXlang ZIP is not the application SQL file.
+4. **Export.** Open **Output**. If SQL is already ready, skip preparation.
+   Otherwise, **Prepare APEX SQL** creates a new app in the configured build
+   workspace. Use it only if authorized. It does not deploy to your target.
+   **Check SQL status** reads the same request; a build under review is never
+   automatically retried. [Recovery steps](apex-sql.md#recover-an-interrupted-request).
+5. **Download.** Choose **Download APEX SQL** for the application alone or
+   **Download setup ZIP** for a first install. Unzip the latter, open README.txt
+   and show one item in remediation.txt. The displayed APEX version is the
+   export origin. [Install order and prerequisites](apex-sql.md#download-the-setup-zip).
+
+For an installed example that includes a synthetic **Run query** walkthrough,
+follow the page number in README.txt. Try A, B and Z for two, one and zero
+matches. A generated package, a tested workflow and business acceptance are
+three different outcomes. The sample does not verify a customer's data model.
+
+## Other configured conversion routes
+
+The following controls and limits apply to the separate native or connected
+routes, not the export-only demo above.
+
 1. **Create project.** Give the application a recognizable name.
 2. **Prepare and upload.** In a hosted installation with its Forms worker
-   configured, choose **Forms FMB file**, **Prepare FMB**, then **Add prepared
-   form to project**. Extraction runs on the server; the browser does not need
+   configured, choose **Choose file**, **Prepare FMB**, then **Next**.
+   Extraction runs on the server; the browser does not need
    Forms Builder. The current hosted route accepts one FMB per request, not a
    complete library/menu bundle. Other modules can use the separate supported
    preparation path and readable-source upload. See

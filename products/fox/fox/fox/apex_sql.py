@@ -62,7 +62,8 @@ def submit(c,root,run,digest):
     if prior:
         require(prior[0]==event)
     else:
-        require(not location(root,run).exists())
+        path=location(root,run)
+        require(not path.exists() and not path.is_symlink())
         record(c,run,event)
     return status(c,root,run,digest)
 
@@ -93,6 +94,10 @@ def read_ready(c,root,run,digest):
 def status(c,root,run,digest):
     events=history(c,run)
     if not events:
+        # Missing admission history is not proof that an earlier build never ran.
+        path=location(root,run)
+        if path.exists() or path.is_symlink():
+            return {'state':'attention'}
         return {'state':'available'} if os.getenv('FOX_SQL_ENABLED')=='1' else None
     try:
         first=QUEUED+jobs.sha(jobs.encoded(binding(run,digest)))
@@ -104,6 +109,35 @@ def status(c,root,run,digest):
         return dict(state='ready',app_id=r['app_id'],apex_version=r['apex_version'],
                     sha256=r['sql_sha256'],sample=r['sample'])
     except (KeyError,ValueError,TypeError,OSError):
+        return {'state':'attention'}
+
+
+def recovery_status(c,root,run,digest):
+    """Read only; caller verified ownership, snapshot and current selection.
+
+    Admission binds the queued digest to this exact project/run/source. Pending
+    reads need no package reconstruction. Available/ready always check retained
+    package evidence before allowing a new explicit request or saved download.
+    """
+    require(run['state']=='GENERATED' and run['artifact'] is None)
+    first=QUEUED+jobs.sha(jobs.encoded(binding(run,digest)))
+    events=history(c,run)
+    if events==[first]:
+        return {'state':'queued'}
+    if events==[first,CLAIM]:
+        return {'state':'building'}
+    if events and not (len(events)==3 and events[:2]==[first,CLAIM]
+                       and events[2].startswith(DONE)):
+        return {'state':'attention'}
+    if not events:
+        path=location(root,run)
+        if path.exists() or path.is_symlink():
+            return {'state':'attention'}
+    try:
+        _,summary=jobs.checked_output(c,root,run)
+        require(summary['package_sha256']==digest)
+        return status(c,root,run,digest)
+    except (KeyError,ValueError,TypeError,OSError,RuntimeError):
         return {'state':'attention'}
 
 

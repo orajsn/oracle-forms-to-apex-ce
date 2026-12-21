@@ -239,6 +239,24 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.72.0] - 2026-12-21
+
+### [improvement] Recover a delayed SQL request without submitting another build
+
+Impact: Check whether SQL preparation is queued, building or ready. After a
+lost response, FOX can resume the same request when you reopen Output.
+Change: A read-only endpoint checks project, version, run and package.
+The [short demo](docs/fox-user-guide.md#short-demo-one-fmb-to-an-apex-download)
+walks through upload, recovery and download using the export-only workflow.
+Pending checks do not reload the full conversion report. A new attempt
+requires both confirmation that no build was recorded and an explicit click.
+Incomplete build history with retained build files requires operator review.
+Delivery: Source only; no live build, new application or public upgrade.
+Verification: Authenticated fixture API and isolated Chromium checks for
+lost responses, interrupted workers, mismatched identities and recovery.
+Remaining: Closing the browser tab can clear its local marker. Server-side
+build history remains authoritative. This is not a new Oracle import test.
+
 ## [0.71.0] - 2026-12-21
 
 ### [feature] Download one matched APEX setup ZIP
