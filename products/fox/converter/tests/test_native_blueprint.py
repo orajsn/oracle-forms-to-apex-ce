@@ -197,7 +197,7 @@ def test_field_overflow_and_block_overflow_fail_without_partial_output():
     with pytest.raises(ValueError, match="FIELD_COUNT"):
         renderer.render_native_blueprint(value)
     value = spec()
-    value["blocks"] *= 17
+    value["blocks"] *= 22
     with pytest.raises(ValueError, match="BLOCK_COUNT"):
         renderer.render_native_blueprint(value)
     value["blocks"] = []
@@ -205,11 +205,12 @@ def test_field_overflow_and_block_overflow_fail_without_partial_output():
         renderer.render_native_blueprint(value)
 
 
-def test_50_block_boundary_preserves_all_native_pages_and_source_ids():
+@pytest.mark.parametrize('count', [50, 53, 64])
+def test_block_boundary_preserves_all_native_pages_and_source_ids(count):
     value = spec(1)
     seed = value["blocks"][0]
     value["blocks"] = []
-    for sequence in range(1, 51):
+    for sequence in range(1, count + 1):
         block = deepcopy(seed)
         block.update(source_block_id=source_id(sequence), name=f"BLOCK_{sequence}", sequence=sequence)
         block["fields"] = [field(1000 + sequence)]
@@ -217,10 +218,11 @@ def test_50_block_boundary_preserves_all_native_pages_and_source_ids():
         value["blocks"].append(block)
     files = renderer.render_native_blueprint(value)
     trace = renderer.prototype_trace(value)
-    assert len(trace["blocks"]) == 50
-    assert len([path for path in files if path.startswith("pages/")]) == 102
+    assert len(trace["blocks"]) == count
+    assert len([path for path in files if path.startswith("pages/")]) == count * 2 + 2
     assert files["pages/p00100-edit_50.apx"].startswith("page 100 (")
-    assert len({block["source_block_id"] for block in trace["blocks"]}) == 50
+    assert len({block["source_block_id"] for block in trace["blocks"]}) == count
+    assert renderer.MAX_BLOCKS == 64
 
 
 def test_sequence_gaps_bind_pages_home_navigation_and_items():
@@ -363,7 +365,7 @@ def test_invalid_root_contract(key, bad):
 
 
 @pytest.mark.parametrize("key,bad", [("source_block_id", "unbound"), ("sequence", True),
-                                    ("sequence", 0), ("sequence", 51), ("name", "x&APP_USER."),
+                                    ("sequence", 0), ("sequence", 65), ("name", "x&APP_USER."),
                                     ("classification", "view"), ("table_name", "FOX_NATIVE_ARBITRARY")])
 def test_invalid_block_contract(key, bad):
     value = spec()

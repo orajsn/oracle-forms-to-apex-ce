@@ -20,7 +20,7 @@ from . import native, native_contract, native_project
 PROFILE_ID = "native-blueprint-prototype-v1"
 DATA_MODE = "synthetic_test_only"
 TEMPLATE_ID = "sqlcl-26.1.2-fox-blueprint-prototype-v1"
-MAX_BLOCKS = 50
+MAX_BLOCKS = 64  # Bounded structural range: pages 1..128, before auxiliary flows.
 MAX_FIELDS = 255
 KEY = "FOX_ROW_ID"
 ROOT = Path(__file__).parent / "templates" / "blueprint-prototype-v1"

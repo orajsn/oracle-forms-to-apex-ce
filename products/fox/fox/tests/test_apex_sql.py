@@ -120,6 +120,26 @@ def test_related_text_editor_reopens_with_matching_setup_guide(client, monkeypat
             assert 'Save text' in notes and '30 bytes' in notes and 'key A (two details)' in notes
 
 
+def test_two_prepared_forms_one_download_and_both_start_pages(client, monkeypatch):
+    from test_project_switcher import sources
+    from test_xml_mapping_web import publish_prepared_fixture
+    monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+    for doc in sources():
+        publish_prepared_fixture(client, [doc])
+    c, root, _, _, run = finish(client, [])
+    assert {m['label'] for m in run['project_forms']} == {'NOTE_FORM', 'AMOUNT_FORM'}
+    assert len(run['saved_text_edits']) == 1 and any('edit' in a for a in run['generated_actions'])
+    endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
+    assert c.post(endpoint, json=dict(package_sha256=run['package_sha256'], create_build_app=True)).status_code == 202
+    assert sql.process(connection(root), root, built)
+    assert c.get(endpoint.removesuffix('/apex-sql')).json()['project_forms'] == run['project_forms']
+    for url, member in [(run['download_url'], 'fox-package/README.md'), (endpoint + '/bundle.zip', 'README.txt')]:
+        with ZipFile(BytesIO(c.get(url).content)) as z:
+            notes = z.read(member).decode()
+            for module in run['project_forms']:
+                assert f"{module['label']}: page {module['page']}" in notes
+
+
 def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'

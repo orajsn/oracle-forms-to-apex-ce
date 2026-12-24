@@ -143,6 +143,11 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
   {runs.length>0&&<h3>Conversion history</h3>}{outputOnly&&overview&&!loading&&runs.length===0&&<p>No output yet. Open Review and generate to start a prototype.</p>}
   {runs.map(run=>{const url=safeDownload(run,projectId,source.source_hash,source.selected_source_set_id);return <article className="xml-mapping-run" key={run.id}><div className="fw-detail-heading"><strong>{mappingLabel(run.state)}</strong><span className="fw-badge fw-neutral">{run.current_source?'Current source':'Earlier source'}</span></div>{run.message!=='APEXlang generated and format validated. Remaining conversion gaps are explained; runtime and business acceptance are pending.'&&<p>{run.message}</p>}
   {url&&run.apex_sql&&<ApexSqlDownload key={run.id} run={run} zip={url} disabled={busy||posting||unknown||loading||Boolean(active)}/>}
+  {run.project_forms&&<section aria-label="Project forms" className="fw-notice" style={{overflowWrap:'anywhere'}}>
+   <strong>{run.project_forms.length} forms in one APEX application</strong>
+   <p>Use Project forms on each starting page to switch modules. Save your changes first.</p>
+   <ul>{run.project_forms.map(m=><li key={m.page}>{m.label} · Page {m.page}</li>)}</ul>
+  </section>}
   {run.query_actions?.map(a=><section key={a.preview} className="fw-notice">
    {a.inferred&&<><strong>Prototype generated · Inferred tables</strong>
     <p>Install supporting-schema.sql and sample-data.sql in a test schema. Open Run query {a.page}, choose a field and try A (two matches), B (one) or Z (none).</p>

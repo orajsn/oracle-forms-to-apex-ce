@@ -14,6 +14,7 @@ import re
 from . import forms_facts
 from .forms_behavior_plan import _source_objects, _tokens, decode_control_entities
 from .forms_understanding_packet import _build
+from .forms_native_plan import MAX_BLOCKS
 from forms2apex import native
 
 SCOPE = 'fox-module-navigation-v1'
@@ -219,7 +220,7 @@ def apply_module_navigation(documents, packet, chunks, trace, files):
         if m['name']:
             by_name[m['name'].upper()].append(mid)
     blocks = trace.get('blocks', [])
-    _need(type(blocks) is list and len(blocks) <= 50, 'BLOCKS')
+    _need(type(blocks) is list and len(blocks) <= MAX_BLOCKS, 'BLOCKS')
     seen, pages = set(), set()
     for b in blocks:
         bid = b['source_block_id']; source = objects.get(bid, {})

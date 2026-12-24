@@ -355,6 +355,8 @@ def checked_output(c, root, run, *, interface_csv=False):
     counts = metadata['behavior_coverage']
     generated = sum(1 for row in ledger['code_units'] if row['status'] == 'generated_wired_adapted')
     details = _gap_fields(gaps, ledger, snapshot['source_binding'])
+    if 'fox-package/project-switcher.json' in files:
+        details['project_forms'] = _project_forms(files, metadata['source_binding'])
     actions = verified_actions(ledger, files)
     guides = forms_saved_text.verified(files, snapshot['source_binding'])
     if guides:
@@ -491,6 +493,32 @@ def checked_output(c, root, run, *, interface_csv=False):
     return payload, {'saved_source_binding': snapshot['source_binding'],
                      'generated_units': generated, 'unsupported_units': counts['total'] - generated,
                      'total_units': counts['total'], 'package_sha256': sha(package), **details}
+
+
+def _project_forms(files, binding):
+    # Only call after authenticating the original retained package. Never
+    # synthesize new navigation for historical runs.
+    receipt = json.loads(files['fox-package/project-switcher.json'])
+    trace = json.loads(files['fox-package/source-to-page.json'])
+    homes = {}
+    for block in sorted(trace['blocks'], key=lambda b: b['sequence']):
+        homes.setdefault(block['source_module_id'], block)
+    if (receipt['scope'] != 'fox-project-form-switcher-v1' or receipt['schema_version'] != 1
+            or receipt['source_binding'] != trace['source_binding'] or receipt['source_binding'] != binding
+            or any(receipt[k] is not False for k in ('runtime_verified', 'business_accepted', 'original_events_executed'))
+            or not 2 <= len(receipt['modules']) == len(homes) <= 64):
+        raise ValueError('Saved project form selection is invalid.')
+    output = []
+    for (mid, block), home in zip(homes.items(), receipt['modules'], strict=True):
+        label, page = home['label'], home['page']
+        if (home['module_id'] != mid or type(page) is not int or page != block['page_id']
+                or home['page_file'] != block['page_file'] or not 0 < page < 9999
+                or not files[home['page_file']].startswith(f'page {page} (\n'.encode())
+                or type(label) is not str or not label.strip() or len(label) > 160
+                or any(o['page'] == page or o['label'].casefold() == label.casefold() for o in output)):
+            raise ValueError('Saved project form destination is invalid.')
+        output.append({'label': label, 'page': page})
+    return output
 
 
 def _saved_checkbox_summary(metadata, ledger, files):

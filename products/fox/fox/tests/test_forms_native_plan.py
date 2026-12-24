@@ -301,13 +301,13 @@ def test_apex_substitutions_are_not_renderable_labels_or_project_names():
 
 def test_maximum_limits_create_explicit_remediations_not_project_rejection():
     parts = ['<FormModule Name="SYNTHETIC">']
-    for b in range(51):
+    for b in range(65):
         parts.append(f'<Block Name="B{b}" DatabaseBlock="true">')
         parts.extend(item(f"I{i}") for i in range(256 if b == 0 else 1))
         parts.append('</Block>')
     parts.append('</FormModule>')
     result = build([("limits.xml", "".join(parts).encode())])
-    assert len(result["rendering_spec"]["blocks"]) == 50
+    assert len(result["rendering_spec"]["blocks"]) == 64
     assert len(result["rendering_spec"]["blocks"][0]["fields"]) == 255
     codes = [r["code"] for r in result["remediation"]]
     assert "field_limit" in codes and "block_limit" in codes and "source_block_not_planned" in codes

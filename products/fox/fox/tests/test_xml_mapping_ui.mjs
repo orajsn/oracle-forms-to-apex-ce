@@ -347,6 +347,22 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.getByText('Synthetic saved run').waitFor();
  assert.equal(await page.getByText('Other APEX project output will appear here').count(),0);
  // Saved generated actions are guidance, not evidence of runtime or business acceptance.
+ assert.equal(await page.getByRole('region',{name:'Project forms'}).count(),0);
+ await page.evaluate(()=>{window.f.runs[0].project_forms=[{label:'Orders',page:1},{label:'Shipments',page:5}];});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ const projectForms=page.getByRole('region',{name:'Project forms'});
+ await projectForms.getByText('2 forms in one APEX application').waitFor();
+ await projectForms.getByText('Shipments · Page 5').waitFor();
+ for(const width of [1200,390]){
+  await page.setViewportSize({width,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await projectForms.screenshot({path:path.join(output,'project-forms-'+width+'.png')});
+ }
+ await page.evaluate(()=>{window.f.runs[0].project_forms[1].page=1;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByRole('alert').waitFor();
+ assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
+ await page.evaluate(()=>{delete window.f.runs[0].project_forms;});
  await page.setViewportSize({width:1200,height:900});
  await page.evaluate(()=>{window.f.runs[0].generated_actions=[{kind:'parent_detail_total',form:'ORDERS',screen:'ORDERS',field:'TOTAL',related_screen:'LINES',related_field:'AMOUNT',page:10,destination:10,edit:{details:11,editor:8700},example_keys:'ABD'},{kind:'selected_detail_filter',form:'ORDERS',screen:'LINES',field:'ORDER_ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21,example_keys:'abd'}];});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();

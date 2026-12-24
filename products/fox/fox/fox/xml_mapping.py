@@ -26,6 +26,8 @@ from .forms_parent_totals import parent_totals
 from .forms_selected_details import selected_details
 from .forms_saved_amount import attach_amount_editors, MEMBER as AMOUNT_MEMBER
 from . import forms_saved_text
+from .forms_plan_delivery import pack_large_plans
+from .forms_project_switcher import attach_project_switcher
 from .forms_linked_samples import linked_keys
 from .forms_generated_actions import action_for, verified_actions, walkthrough
 from .forms_assignment_plan import build_assignment_plan
@@ -219,7 +221,7 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 44,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 45,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -235,11 +237,12 @@ def mapping_catalog():
                                 "forms_query_metadata.py", "query_metadata.sql", "forms_query_prototype.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
-                                "forms_saved_text.py",
+                                "forms_saved_text.py", "forms_plan_delivery.py", "forms_project_switcher.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
                                 "forms_item_entry_workflow.py", "forms_gap_requirements.py",
                                 "forms_bag_entry_wiring.py", "forms_note_entry_wiring.py")}
-                   | {"forms2apex/native_behavior.py": _sha(Path(native_behavior.__file__).read_bytes()),
+                   | {"forms2apex/native_blueprint.py": _sha(Path(native_blueprint.__file__).read_bytes()),
+                      "forms2apex/native_behavior.py": _sha(Path(native_behavior.__file__).read_bytes()),
                       "forms2apex/numeric_expression.py": _sha(Path(numeric_expression.__file__).read_bytes()),
                       "forms2apex/display_expression.py": _sha(Path(display_expression.__file__).read_bytes()),
                       "forms2apex/native_display_projection.py": _sha(Path(native_display_projection.__file__).read_bytes()),
@@ -1729,6 +1732,10 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             b"The preview uses prejoined synthetic rows only. It does not clear or populate a staging table, "
             b"execute source SQL, or commit. Check query-refresh.json for ordered column mappings, exact callers, "
             b"outer join, predicates and unresolved schema ownership. No whole trigger is counted as converted.\n")
+    switcher = attach_project_switcher(packet, trace, files)
+    if switcher:
+        files['fox-package/project-switcher.json'] = _bytes(switcher)
+        files['fox-package/README.md'] += ('\n'.join(project_instructions(switcher['modules'])) + '\n').encode()
     metadata["apex_members"] = _apex_members(files)
     extra = xml_supporting_inputs.attach(files, metadata, documents, supporting)
     if extra:
@@ -1737,6 +1744,7 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             b'and declaration changes compared with the Forms XML alone. The supporting-inputs directory '
             b'preserves their original bytes as text evidence. No supporting script is installed or executed.\n')
     files["fox-package/metadata.json"] = _bytes(metadata)
+    pack_large_plans(files, max_bytes=MAX_ZIP, reserve=len(_bytes(metadata['apex_members'])) + 2048)
     _attach_interface_inventory(files, metadata, interface_register)
     if any(op.get('durable_synthetic_save') for op in row_lookups):
         from .forms_rate_field_coverage import build_rate_field_coverage
@@ -1754,6 +1762,15 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
         "relation_receipt": relation_receipt, "assignment_plan": assignment_plan, "assignment_receipt": assignment_receipt, "policy_plan": policy_plan, "policy_receipt": policy_receipt, "order_receipt": order_receipt, "buffer_plan": buffer_plan, "buffer_receipt": buffer_receipt, "lookup_plan": lookup_plan, "lookup_receipt": lookup_receipt, "record_group_receipt": group_receipt, "guarded_query_receipt": query_receipt, "apex_members": metadata["apex_members"],
         **({'checkbox_drafts': deepcopy(checkbox_drafts)} if checkbox_drafts else {}),
         "format_validated": False, "runtime_verified": False, "business_behavior_accepted": False}
+
+
+def project_instructions(modules):
+    if not modules:
+        return []
+    return ['', 'Project forms: one APEX application',
+            'On each starting page, use Project forms to open another module.',
+            'These links do not submit pending edits or run the original Forms events.',
+            *[f"- {m['label']}: page {m['page']}" for m in modules], '']
 
 
 def _check_candidate(candidate):

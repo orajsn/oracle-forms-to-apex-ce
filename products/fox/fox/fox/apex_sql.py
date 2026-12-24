@@ -206,6 +206,7 @@ def _setup_notes(proof, summary, filename):
         '4. Use an authorized test login. Open the new application and check its landing page.',
         '',
     ])
+    lines.extend(jobs.xml_mapping.project_instructions(summary.get('project_forms', [])))
     lines.extend(walkthrough(summary.get('generated_actions', [])))
     lines.extend(text_instructions(summary.get('saved_text_edits', [])))
     walkthroughs = [a for a in summary.get('query_actions', []) if a.get('inferred') is True]

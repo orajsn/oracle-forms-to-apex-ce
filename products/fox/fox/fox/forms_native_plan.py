@@ -19,7 +19,7 @@ from .native_source import _humanize, _label, _LABEL_SQL
 
 POLICY_ID = "fox-demo-synthetic-schema-v1"
 PROFILE_ID = "native-blueprint-prototype-v1"
-MAX_BLOCKS = 50
+MAX_BLOCKS = 64
 MAX_FIELDS = 255
 _PROJECT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,179}\Z")
 _APEX_SUBSTITUTION = re.compile(r"&[A-Za-z0-9_$#]+\.")
@@ -131,7 +131,7 @@ def build_native_prototype_plan(documents: list[tuple[str, bytes]], blueprint: d
             problem(source, "unsafe_source_name", row["reason"])
             continue
         if len(blocks) >= MAX_BLOCKS:
-            row["reason"] = "This block exceeds the bounded 50-block prototype profile."
+            row["reason"] = f"This block exceeds the bounded {MAX_BLOCKS}-block prototype profile."
             problem(source, "block_limit", row["reason"], "Split the prototype scope explicitly or extend and verify the renderer profile.")
             continue
         # validate_blueprint already prevents unknown blocks becoming data.

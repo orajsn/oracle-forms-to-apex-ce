@@ -1,5 +1,16 @@
 # FOX: Form to APEX
 
+**One project, one APEX application (0.81.0):** Generate from multiple
+Forms modules. Output and setup notes list each starting page. Save your
+changes, then use **Project forms** on that page to open another module.
+These shortcuts do not reproduce Forms startup calls or move unsaved values.
+
+The native prototype supports up to 64 blocks, subject to the existing
+source, field and package limits. For large projects, inspect
+`fox-package/plan-index.json` for compressed audit plans. Decompress each
+listed `.json.gz` once with a gzip reader and verify the original SHA-256.
+No unpacking of audit plans is needed for the ordinary APEX SQL import.
+
 **Edit a required detail field (0.80.0):** In Output, expand **How to try
 saved text in APEX**. From the parent report open the indicated detail,
 choose **Edit text**, enter one nonblank line within its byte limit, and

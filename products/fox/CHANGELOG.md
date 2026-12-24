@@ -239,6 +239,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.81.0] - 2026-12-24
+
+### [feature] Switch between forms in one APEX application
+
+Impact: Start on either form, use Project forms to reach the other module,
+and follow the starting pages in FOX Output or the setup notes.
+Change: Support up to 64 structural blocks. Store large internal JSON plans
+in individually compressed files with original lengths and hashes. Keep the
+existing 20 MB limit, native application files and XML source bytes intact.
+Delivery: Source release only. No hosted upgrade or target database changes.
+Verification: A combined project retained all 53 blocks and 285 source units
+from two real modules. SQLcl offline validation and isolated SQLite query,
+edit and reopen checks passed. Authenticated test API uses a simulated SQL
+builder. Desktop and mobile FOX checks use a simulated API.
+Remaining: Native navigation and concurrent saves still need live APEX
+verification. The switcher does not implement original Forms event behavior.
+
 ## [0.80.0] - 2026-12-24
 
 ### [feature] Save required text without losing related-record navigation
