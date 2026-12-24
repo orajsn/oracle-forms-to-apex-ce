@@ -1,5 +1,17 @@
 # FOX: Form to APEX
 
+**From search to edit (0.88.0):** After installing the test schema and sample
+rows, run a supported search with **A**. Choose **Open matching parents**,
+then **Open details** on a saved row. Edit an amount or a line of text, save
+and choose **Back to matches**. For a supported amount, check the updated
+total. FOX Output lists the page numbers for each eligible search.
+
+This shortcut needs exactly one supported editor linked to the search examples.
+It matches all mapped result fields against saved synthetic rows. It uses
+the last successful query in the session, including searches in other tabs,
+not unsent criteria or interactive report filters. It never chooses a parent
+for you. Rows with the same relationship key can share details.
+
 **Prepare APEX SQL (0.87.0):** The builder now receives a reproducible ZIP
 of the validated application files and two fixed template files. Setup scripts
 stay separate. If that input changes during the build, FOX withholds the SQL.

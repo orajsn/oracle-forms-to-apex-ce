@@ -26,6 +26,7 @@ from .forms_parent_totals import parent_totals
 from .forms_selected_details import selected_details
 from .forms_saved_amount import attach_amount_editors, MEMBER as AMOUNT_MEMBER
 from . import forms_saved_text
+from . import forms_search_parents
 from . import forms_setup_check
 from . import forms_workspace_examples
 from .forms_plan_delivery import pack_large_plans
@@ -225,7 +226,7 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 49,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 50,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -242,6 +243,7 @@ def mapping_catalog():
                                 "forms_query_references.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
+                                "forms_search_parents.py",
                                 "forms_saved_text.py", "forms_plan_delivery.py", "forms_project_switcher.py", "forms_setup_check.py",
                                 "forms_workspace_examples.py", "forms_choice_examples.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
@@ -1260,13 +1262,14 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
                                            relation_plan, selected, files)
     editors = {}
     if amount_receipt:
-        files[AMOUNT_MEMBER] = _bytes(amount_receipt)
         editors = {op['source_unit_id']: op for op in amount_receipt['generated_operations']}
     text_edits = forms_saved_text.attach(documents, packet, chunks, trace, relation_plan, relation_receipt,
                                          selected, totals, files)
     refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting,
-                                         record_groups=group_receipt,
+                                         record_groups=group_receipt, editors=editors,
                                          detail_actions=[*totals, *selected['generated_operations'], *text_edits])
+    if amount_receipt:
+        files[AMOUNT_MEMBER] = _bytes(amount_receipt)
     forms_saved_text.save_receipt(text_edits, files, trace['source_binding'])
     if selected['generated_operations'] or selected['gaps']:
         files['fox-package/selected-details.json'] = _bytes(selected)
@@ -1725,6 +1728,10 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
                 b"Do not treat inferred objects, shared writes, commits or business rules as verified.\n")
         metadata["query_actions_sha256"] = _sha(files["fox-package/query-actions.json"])
         for ticket in json.loads(files['fox-package/query-actions.json'])['groups']:
+            if 'matching_parents' in ticket:
+                route = forms_search_parents.guide(ticket, files)
+                lines = forms_search_parents.instructions(ticket['page_id'], route)
+                files['fox-package/README.md'] += ('\n' + '\n'.join(lines) + '\n').encode()
             if ticket.get('reference_lists'):
                 lines = forms_query_references.instructions(ticket['page_id'],
                     forms_query_references.guide(ticket['reference_lists']))

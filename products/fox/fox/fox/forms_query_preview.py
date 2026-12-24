@@ -146,7 +146,8 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
     return _append(body, controls), button, sql
 
 
-def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_actions=(), record_groups=None):
+def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_actions=(), record_groups=None,
+           editors=None):
     from .forms_linked_samples import candidates
     from .forms_query_choices import collect
     from . import forms_query_references
@@ -217,7 +218,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_act
         if variants:
             pages[-1]['variant_unit_sha256']=variants
         ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing,
-                               guard, linked=samples.get(bid, ()), lists=lists, references=references)
+                               guard, linked=samples.get(bid, ()), lists=lists, references=references, editors=editors)
         if 'key_guard' in ticket:
             extra=ticket['key_guard']
             links[extra['unit']]=dict(operation_id=ident,native_page=ticket['page_file'],

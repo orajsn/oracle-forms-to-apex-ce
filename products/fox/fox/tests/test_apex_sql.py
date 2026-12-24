@@ -129,12 +129,19 @@ def test_two_prepared_forms_one_download_and_both_start_pages(client, monkeypatc
     c, root, _, _, run = finish(client, [])
     assert {m['label'] for m in run['project_forms']} == {'NOTE_FORM', 'AMOUNT_FORM'}
     assert len(run['saved_text_edits']) == 1 and any('edit' in a for a in run['generated_actions'])
+    paths = [a['matching_parent'] for a in run['query_actions']]
+    assert {p['kind'] for p in paths} == {'amount', 'text'}
+    assert len({p['page'] for p in paths}) == 2
     endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
     assert c.post(endpoint, json=dict(package_sha256=run['package_sha256'], create_build_app=True)).status_code == 202
     assert sql.process(connection(root), root, built)
     assert c.get(endpoint.removesuffix('/apex-sql')).json()['project_forms'] == run['project_forms']
+    assert c.get(endpoint.removesuffix('/apex-sql')).json()['query_actions'] == run['query_actions']
     for url, member in [(run['download_url'], 'fox-package/README.md'), (endpoint + '/bundle.zip', 'README.txt')]:
         with ZipFile(BytesIO(c.get(url).content)) as z:
+            for route in paths:
+                assert f"Open matching parents (page {route['page']})" in z.read(member).decode()
+                assert f"Edit {route['kind']} (page {route['editor']})" in z.read(member).decode()
             notes = z.read(member).decode()
             for module in run['project_forms']:
                 assert f"{module['label']}: page {module['page']}" in notes

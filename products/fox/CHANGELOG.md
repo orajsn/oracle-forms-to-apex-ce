@@ -239,6 +239,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.88.0] - 2026-12-24
+
+### [feature] Open matching saved parents and edit their details from search
+
+Impact: Users can move from the last successful search to matching saved
+rows, choose one explicitly, edit its details and return to the matches.
+Supported totals are recalculated when the list opens.
+Change: Generate a native report constrained by all mapped result fields
+in the session collection. Reuse the existing detail and editor pages.
+Show the route in FOX Output and both handoff guides.
+Delivery: Source only. Regenerate to get the new route. No public deployment.
+Verification: SQLcl offline on two retained modules in one application,
+renamed fixtures, authenticated FOX API with a simulated SQL builder, modeled
+browser checks and SQLite execution with the collection reader substituted.
+Remaining: Synthetic examples with one unambiguous editor only. Installed
+APEX behavior, original event equivalence and business acceptance are unverified.
+
 ## [0.87.0] - 2026-12-24
 
 ### [improvement] Verify the exact files passed to the APEX SQL builder

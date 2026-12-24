@@ -156,7 +156,7 @@ def _controls(code):
 
 
 def build(group, supporting, occupied, files, render, append, mapping, target, routing, guard=None,
-          *, linked=(), lists=None, references=None):
+          *, linked=(), lists=None, references=None, editors=None):
     op, q = group['operation_id'], group['pattern']
     fields = group['visible_columns']
     ticket = dict(routing=routing,operation_id=op,callers=group['callers'],requirements=requirement(op,q),
@@ -264,4 +264,7 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
             ticket['prototype']['linked_units'] = unit_ids
         if text_ids:
             ticket['prototype']['text_examples'] = text_ids
+        if covered:
+            from .forms_search_parents import attach
+            attach(group, ticket, covered, editors or {}, occupied, files)
     return ticket

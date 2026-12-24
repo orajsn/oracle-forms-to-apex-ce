@@ -1,10 +1,10 @@
 {
-  "version": "0.87.0",
+  "version": "0.88.0",
   "released_on": "2026-12-24",
-  "title": "Check the exact application files before building SQL",
+  "title": "Go from search results to saved details",
   "changes": [
-    "Prepare APEX SQL checks every native file against the validated application or the two known template files.",
-    "A changed build input prevents SQL publication. The operator can check the application offline without importing it."
+    "Eligible searches now open matching synthetic parents. Choose one row, edit its details and return to the matches.",
+    "FOX Output and both download guides show the route and the generated page numbers."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

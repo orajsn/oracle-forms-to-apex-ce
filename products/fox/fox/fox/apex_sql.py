@@ -13,6 +13,7 @@ from io import BytesIO
 from . import xml_mapping_job as jobs, source_history
 from .native_build import native_build_input
 from . import forms_setup_check
+from . import forms_search_parents
 from . import forms_workspace_examples
 from .forms_generated_actions import walkthrough
 from .forms_query_choices import instructions as choice_instructions
@@ -228,6 +229,7 @@ def _setup_notes(proof, summary, filename):
             ])
             lines.extend(choice_instructions(page, action.get('choices', [])))
             lines.extend(reference_instructions(page, action.get('reference_lists', [])))
+            lines.extend(forms_search_parents.instructions(page, action.get('matching_parent')))
     else:
         lines.append('Review the report and available navigation using approved synthetic records only.')
     lines.extend([
