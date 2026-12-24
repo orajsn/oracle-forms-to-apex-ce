@@ -21,7 +21,7 @@ export type CheckboxDrafts = {
  durable_synthetic_save:false; customer_table_writes:false; runtime_verified:false; business_accepted:false;
 };
 export type QueryPreview = {page:number;entry:number;key:string;callers:number;clear:'delete'|'truncate';projected:number;visible:number;filters:number};
-export type GeneratedAction = {kind:'parent_detail_total'|'selected_detail_filter';form:string;screen:string;field:string;related_screen:string;related_field:string;page:number;destination:number;example_keys?:'ABD'|'abd'};
+export type GeneratedAction = {kind:'parent_detail_total'|'selected_detail_filter';form:string;screen:string;field:string;related_screen:string;related_field:string;page:number;destination:number;edit?:{details:number;editor:number};example_keys?:'ABD'|'abd'};
 type QueryRouting = {maximum:number|null;semantics:string;case:string;other_handlers:number;key_in_group:boolean;key_other_handler:boolean};
 type QueryAction = {binding_issues?:{missing:string[];ambiguous:string[];total:number};key_reject_length?:number;inferred?:true;request_file?:string;routing?:QueryRouting;preview:number;page:number|null;filename:string;tables:string[];reason:string|null};
 export type SqlState={state:'available'|'queued'|'building'|'attention'}|{state:'ready';app_id:number;apex_version:string;sha256:string;sample:boolean};
@@ -77,7 +77,8 @@ export function parseRun(value:unknown,source:SourceBinding,expectedId?:string,e
  if(value.generated_actions!==undefined){
   const actions=value.generated_actions;
   const page=(v:unknown)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0&&v<=99999;
-  if(value.state!=='GENERATED'||!Array.isArray(actions)||actions.length<1||actions.length>100||typeof value.generated_units!=='number'||actions.length>value.generated_units||!actions.every((a:unknown)=>record(a)&&exactKeys(a,['kind','form','screen','field','related_screen','related_field','page','destination',...(a.example_keys===undefined?[]:['example_keys'])])&&(a.example_keys===undefined||a.example_keys==='ABD'||a.example_keys==='abd')&&['parent_detail_total','selected_detail_filter'].includes(a.kind as string)&&['form','screen','field','related_screen','related_field'].every(k=>nonempty(a[k])&&(a[k] as string).length<=128)&&page(a.page)&&page(a.destination)&&(a.kind!=='parent_detail_total'||a.page===a.destination)))return null;
+  const edit=(a:Record<string,unknown>)=>a.edit===undefined||(a.kind==='parent_detail_total'&&record(a.edit)&&exactKeys(a.edit,['details','editor'])&&page(a.edit.details)&&page(a.edit.editor)&&a.edit.details!==a.edit.editor&&a.page!==a.edit.editor&&a.page!==a.edit.details);
+  if(value.state!=='GENERATED'||!Array.isArray(actions)||actions.length<1||actions.length>100||typeof value.generated_units!=='number'||actions.length>value.generated_units||!actions.every((a:unknown)=>record(a)&&edit(a)&&exactKeys(a,['kind','form','screen','field','related_screen','related_field','page','destination',...(a.edit===undefined?[]:['edit']),...(a.example_keys===undefined?[]:['example_keys'])])&&(a.example_keys===undefined||a.example_keys==='ABD'||a.example_keys==='abd')&&['parent_detail_total','selected_detail_filter'].includes(a.kind as string)&&['form','screen','field','related_screen','related_field'].every(k=>nonempty(a[k])&&(a[k] as string).length<=128)&&page(a.page)&&page(a.destination)&&(a.kind!=='parent_detail_total'||a.page===a.destination)))return null;
  }
  if(value.checkbox_drafts!==undefined){
   const c=value.checkbox_drafts;

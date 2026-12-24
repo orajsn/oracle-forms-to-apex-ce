@@ -75,6 +75,30 @@ def test_generated_samples_link_search_to_both_actions_and_download(client, monk
     assert c.get(endpoint.removesuffix('/apex-sql')).json()['generated_actions'] == run['generated_actions']
 
 
+def test_saved_amount_editor_guide_matches_real_generated_pages(client, monkeypatch):
+    from test_forms_saved_amount import source
+    from test_xml_mapping_web import publish_prepared_fixture
+    monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+    publish_prepared_fixture(client, source()[0])
+    c, root, _, _, run = finish(client, [])
+    total, = [a for a in run['generated_actions'] if a['kind'] == 'parent_detail_total']
+    assert all('edit' not in a for a in run['generated_actions'] if a['kind'] != 'parent_detail_total')
+    with ZipFile(BytesIO(c.get(run['download_url']).content)) as package:
+        op, = json.loads(package.read('fox-package/saved-amounts.json'))['generated_operations']
+        assert total['edit'] == {'details': op['entry_page_id'], 'editor': op['page_id']}
+        assert b'Edit amount' in package.read(op['entry_file'])
+        assert b'Save amount' in package.read(op['page_file'])
+    endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
+    request = dict(package_sha256=run['package_sha256'], create_build_app=True)
+    assert c.post(endpoint, json=request).status_code == 202
+    assert sql.process(connection(root), root, built)
+    with ZipFile(BytesIO(c.get(endpoint + '/bundle.zip').content)) as archive:
+        readme = archive.read('README.txt').decode()
+        assert f"Open related records on page {op['entry_page_id']}" in readme
+        assert f"On page {op['page_id']}, change" in readme
+        assert 'Save amount' in readme and 'synthetic test data only' in readme
+
+
 def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'

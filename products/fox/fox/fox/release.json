@@ -1,10 +1,10 @@
 {
-  "version": "0.78.0",
+  "version": "0.79.0",
   "released_on": "2026-12-24",
-  "title": "Try searches and related records with matching examples",
+  "title": "Edit a detail amount and refresh its parent total",
   "changes": [
-    "Sample data now connects supported searches to matching detail rows and calculated totals. Repeated parent keys do not duplicate examples.",
-    "Open What to try in APEX or check the setup notes for the exact keys and expected results. Use a fresh test schema."
+    "On eligible related reports, edit one synthetic amount, save it, reopen it and refresh the parent total. The editor checks numeric limits and rejects stale changes.",
+    "The setup script uses positive detail amounts and skips incompatible examples. This does not enable legacy writes or certify original business behavior."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

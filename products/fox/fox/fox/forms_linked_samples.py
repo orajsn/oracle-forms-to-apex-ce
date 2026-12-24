@@ -18,7 +18,7 @@ def linked_keys(files):
     return keys
 
 
-def candidates(trace, files, actions, query_groups):
+def candidates(trace, files, actions, query_groups, properties):
     """Only seed a uniquely owned synthetic detail, never original source tables."""
     blocks = {b['source_block_id']: b for b in trace['blocks'] if b.get('table_name')}
     by_table = {b['table_name']: b for b in blocks.values()}
@@ -40,6 +40,14 @@ def candidates(trace, files, actions, query_groups):
         if amount:
             cols.add(amount)
         try:
+            if amount:
+                item = properties[op['detail_item_id']]
+                if any(item.get(k, '').strip() for k in ('FormatMask', 'LowestAllowedValue', 'HighestAllowedValue')):
+                    from .forms_saved_amount_rules import amount_limits
+                    from .forms_rate_numbers import validate_numeric_value
+                    rules = amount_limits(item)
+                    for _, example in EXAMPLES:
+                        validate_numeric_value(str(example), rules)
             _table_proof(files, parent, {key['parent_column']})
             _table_proof(files, child, cols, insert=True)
         except ValueError:
@@ -55,6 +63,9 @@ def candidates(trace, files, actions, query_groups):
     return result
 
 
+EXAMPLES = (('A', 6), ('A', 4), ('B', 25))
+
+
 def linked_examples(group, plans, lower):
     """Deduplicate the query's optional-side fanout before adding detail rows."""
     lines, covered = [], []
@@ -68,7 +79,7 @@ def linked_examples(group, plans, lower):
         columns = ', '.join([pair['child_column'], *amounts])
         lines.extend([f'  select count(*) into n from {table};',
                       "  if n<>0 then raise_application_error(-20063,'Demo details already populated.'); end if;"])
-        for value, amount in [('A', 12), ('A', -2), ('B', 25)]:
+        for value, amount in EXAMPLES:
             literal = value.lower() if lower else value
             values = ', '.join([key] + [str(amount)] * len(amounts))
             lines.extend([f'  insert into {table} ({columns})',

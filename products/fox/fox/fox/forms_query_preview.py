@@ -161,7 +161,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_act
     occupied = {int(m[1]) for f in files if (m:=re.fullmatch(r'pages/p(\d+)-[^/]+\.apx',f))}
     pages, links, tickets = [], {}, []
     additions=include_siblings(groups,owners,by_id,objects)
-    samples = candidates(trace, files, detail_actions, groups)
+    samples = candidates(trace, files, detail_actions, groups, props)
     for (module,bid,body), callers in groups.items():
         if len(callers)<2 or any(owners[x['item']]!=1 for x in callers):
             continue

@@ -1,5 +1,12 @@
 # FOX: Form to APEX
 
+**Edit and reopen a saved amount (0.79.0):** Follow **What to try in APEX**
+to a supported related report. Choose **Edit amount**, change one synthetic
+value, **Save amount**, then reopen the row and refresh the parent report.
+For eligible example rows, changing 6 to 7 raises the total from 10 to 11.
+Use **Reopen saved value** after a conflicting edit; it discards your input.
+Only the generated test table is updated. This is not legacy DML authority.
+
 **Connected examples (0.78.0):** In a fresh test schema, run the setup
 scripts in order. For eligible inferred queries, **What to try in APEX**
 shows three keys to check. The first has two detail rows, the second one,

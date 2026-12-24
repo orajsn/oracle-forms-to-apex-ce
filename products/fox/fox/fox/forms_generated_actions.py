@@ -45,6 +45,18 @@ def verified_actions(ledger, files):
                 examples = linked_keys(files)
             if action['example_keys'] not in ('ABD', 'abd') or examples.get(row['source_unit_id']) != action['example_keys']:
                 raise ValueError('Unproven sample keys.')
+        if 'edit' in action:
+            import hashlib
+            import json
+            receipt = json.loads(files['fox-package/saved-amounts.json'])
+            editor, = [e for e in receipt['generated_operations'] if e['source_unit_id'] == row['source_unit_id']]
+            if (not total or not editor['synthetic_update_only'] or editor['customer_table_writes']
+                    or editor['source_item_id'] != op['detail_item_id']
+                    or editor['source_unit_sha256'] != row['source_unit_sha256']
+                    or action['edit'] != {'details': editor['entry_page_id'], 'editor': editor['page_id']}
+                    or hashlib.sha256(files[editor['entry_file']]).hexdigest() != editor['entry_sha256']
+                    or hashlib.sha256(files[editor['page_file']]).hexdigest() != editor['editor_sha256']):
+                raise ValueError('Saved amount editor evidence changed.')
         actions.append(action)
     return actions
 
@@ -66,4 +78,8 @@ def walkthrough(actions):
             first, second, empty = a['example_keys']
             expected = ('totals 10, 25 and 0' if a['kind'] == 'parent_detail_total' else '2, 1 and 0 matching rows')
             lines.append(f"  After sample-data.sql, try {first}, {second} and {empty}: expect {expected}, respectively.")
+        if 'edit' in a:
+            lines.append(f"  Open related records on page {a['edit']['details']}. Choose Edit amount on a row. "
+                         f"On page {a['edit']['editor']}, change {other}, select Save amount and reopen the row. "
+                         f"Refresh page {a['page']} to check the new total. This updates synthetic test data only.")
     return lines + ['']

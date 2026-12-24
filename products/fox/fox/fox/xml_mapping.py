@@ -24,6 +24,7 @@ from .forms_discrepancies import build_discrepancies, validate_discrepancies, bu
 from .forms_relation_plan import build_relation_plan
 from .forms_parent_totals import parent_totals
 from .forms_selected_details import selected_details
+from .forms_saved_amount import attach_amount_editors, MEMBER as AMOUNT_MEMBER
 from .forms_linked_samples import linked_keys
 from .forms_generated_actions import action_for, verified_actions, walkthrough
 from .forms_assignment_plan import build_assignment_plan
@@ -217,7 +218,7 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 42,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 43,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -232,6 +233,7 @@ def mapping_catalog():
                                 "forms_query_contract.py", "forms_query_action.py", "forms_query_origin.py", "forms_query_key_guard.py", "forms_query_equivalence.py",
                                 "forms_query_metadata.py", "query_metadata.sql", "forms_query_prototype.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
+                                "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
                                 "forms_item_entry_workflow.py", "forms_gap_requirements.py",
                                 "forms_bag_entry_wiring.py", "forms_note_entry_wiring.py")}
@@ -1243,6 +1245,12 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
     ordered = {op["source_unit_id"]: op for op in order_receipt["generated_operations"]}
     from .forms_query_preview import attach as attach_query_previews
     selected = selected_details(documents, packet, chunks, trace, pristine_reports, files, display_receipt)
+    amount_receipt = attach_amount_editors(documents, packet, chunks, trace, totals, relation_receipt,
+                                           relation_plan, selected, files)
+    editors = {}
+    if amount_receipt:
+        files[AMOUNT_MEMBER] = _bytes(amount_receipt)
+        editors = {op['source_unit_id']: op for op in amount_receipt['generated_operations']}
     refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting,
                                          detail_actions=[*totals, *selected['generated_operations']])
     if selected['generated_operations'] or selected['gaps']:
@@ -1456,6 +1464,9 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
         uid = row["source_unit_id"]
         if row['reason'] in ('parent_detail_total_generated', 'selected_detail_filter_generated'):
             row['target']['try_action'] = action_for(row['target'], source_objects)
+            if uid in editors:
+                op = editors[uid]
+                row['target']['try_action']['edit'] = {'details': op['entry_page_id'], 'editor': op['page_id']}
             if uid in examples:
                 row['target']['try_action']['example_keys'] = examples[uid]
         if uid in display_units:

@@ -239,6 +239,25 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.79.0] - 2026-12-24
+
+### [feature] Edit a saved detail amount and recheck the parent total
+
+Impact: On eligible related reports, open a row, change the amount, save it,
+reopen it and refresh the parent total. Output and setup notes identify the pages.
+Change: Bind an update-only editor to a direct synthetic numeric column behind
+a recognized sum. Check the source number format and limits, selected parent,
+one-use edit state and current row before updating. Use 6 and 4 instead of a
+negative example, and skip incompatible sample amounts. For a recognized
+parent-status branch, deny edits when the parent is locked, missing a
+status or inconsistent with other rows sharing the key.
+Delivery: Source release only. Existing applications and hosted FOX are unchanged.
+Verification: Offline SQLcl, generated SQL on synthetic SQLite rows, renamed
+and rejected fixtures, authenticated API with simulated export, FOX browser checks.
+Remaining: APEX runtime, Oracle locking and concurrent submissions require
+live verification. This adaptation does not reproduce original save triggers
+or grant permissions on source tables.
+
 ## [0.78.0] - 2026-12-24
 
 ### [feature] Try related records and totals with connected sample data
