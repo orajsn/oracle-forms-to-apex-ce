@@ -11,6 +11,7 @@ from zipfile import ZipFile
 from io import BytesIO
 
 from . import xml_mapping_job as jobs, source_history
+from .native_build import native_build_input
 from . import forms_setup_check
 from . import forms_workspace_examples
 from .forms_generated_actions import walkthrough
@@ -304,22 +305,17 @@ def process(db,root,builder):
             require(history(c,run)==[QUEUED+jobs.sha(jobs.encoded(ref)),CLAIM])
         path=location(root,run)
         path.mkdir(mode=0o700)
-        # Never pass source XML, customer scripts or supporting DDL to the builder.
-        native=BytesIO()
-        with ZipFile(BytesIO(package)) as archive, ZipFile(native,'w') as dest:
+        native=native_build_input(package,summary['package_sha256'])
+        with ZipFile(BytesIO(package)) as archive:
             has_sample=SAMPLE in archive.namelist()
-            for name in archive.namelist():
-                if name.startswith('fox-package/'):
-                    continue
-                require(not name.startswith('/') and '..' not in name.split('/') and chr(92) not in name)
-                dest.writestr(name,archive.read(name))
-        write_once(path/'native.zip',native.getvalue())
+        write_once(path/'native.zip',native)
         write_once(path/'request.json',jobs.encoded(ref))
         builder(path)
         result=json.loads(jobs.read_file(root,path/'build.json',65536))
         raw=jobs.read_file(root,path/'application.sql',MAX_SQL)
         validate_sql(raw,result['app_id'])
-        require(result['native_sha256']==jobs.sha(native.getvalue())
+        require(result['native_sha256']==jobs.sha(native)
+                and jobs.read_file(root,path/'native.zip')==native
                 and result['sql_sha256']==jobs.sha(raw)
                 and re.fullmatch(r'[0-9]+(?:\.[0-9]+){1,4}',result['apex_version']))
         receipt=jobs.encoded(dict(binding=ref,sample=has_sample,**result))

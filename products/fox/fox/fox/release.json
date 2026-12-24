@@ -1,10 +1,10 @@
 {
-  "version": "0.86.0",
+  "version": "0.87.0",
   "released_on": "2026-12-24",
-  "title": "Try linked drafts with example records",
+  "title": "Check the exact application files before building SQL",
   "changes": [
-    "Supported parent-linked workspaces now include two sample parents and, where applicable, synthetic chooser values.",
-    "Output and the setup notes identify the pages to open. No user drafts or saved edits are prefilled."
+    "Prepare APEX SQL checks every native file against the validated application or the two known template files.",
+    "A changed build input prevents SQL publication. The operator can check the application offline without importing it."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

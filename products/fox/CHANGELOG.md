@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.87.0] - 2026-12-24
+
+### [improvement] Verify the exact files passed to the APEX SQL builder
+
+Impact: An altered application or an unexpected template file stops the build.
+FOX also withholds a download if the builder changes the input ZIP.
+Change: Bind application members to the existing validation record, check
+the two fixed template companions separately and build a deterministic ZIP.
+An offline operator command reconstructs the retained package, checks setup
+and validates that same native ZIP with SQLcl without connecting to Oracle.
+Delivery: Source only. Existing packages and completed exports are not rewritten.
+Verification: A retained two-module package passed SQLcl offline. Synthetic
+tests cover mismatched seals, unsafe files, changed inputs and recovery.
+Remaining: A rehearsal is not a database check, SQL export, installed runtime
+test or business sign-off. Reconcile an uncertain build before any retry.
+
 ## [0.86.0] - 2026-12-24
 
 ### [feature] Try parent-linked editors with synthetic examples

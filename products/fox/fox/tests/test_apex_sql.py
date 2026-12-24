@@ -256,6 +256,19 @@ def test_failed_build_stays_closed(client,monkeypatch):
     assert c.get(url+'/bundle.zip').status_code==409
 
 
+def test_builder_replacing_native_input_cannot_publish_or_retry(client,monkeypatch):
+    c,root,_,run,url,body=prepared(client,monkeypatch)
+    assert c.post(url,json=body).status_code==202
+    def replace(path):
+        built(path)
+        (path/'native.zip').write_bytes(b'not the input used for the receipt')
+    assert sql.process(connection(root),root,replace)
+    status_read(c,root,run,url,'attention')
+    assert not sql.process(connection(root),root,built)
+    assert c.get(url+'/application.sql').status_code==409
+    assert c.get(url+'/bundle.zip').status_code==409
+
+
 def test_interrupted_claim_is_not_retried(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     assert c.post(url,json=body).status_code==202

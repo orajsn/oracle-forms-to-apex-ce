@@ -1,5 +1,12 @@
 # FOX: Form to APEX
 
+**Prepare APEX SQL (0.87.0):** The builder now receives a reproducible ZIP
+of the validated application files and two fixed template files. Setup scripts
+stay separate. If that input changes during the build, FOX withholds the SQL.
+If the run needs attention, ask the operator to check for a prior import
+before trying again. An offline [operator rehearsal](tools/prepare_native_build.py)
+can check the exact inputs without installing an application.
+
 **Try linked drafts (0.86.0):** In Output, expand **Try the sample records**.
 After a clean test setup, choose a sample parent and open its related view.
 For eligible rate workspaces, create a draft and try the supplied catalog
