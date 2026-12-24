@@ -239,6 +239,21 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.78.0] - 2026-12-24
+
+### [feature] Try related records and totals with connected sample data
+
+Impact: After setup, supported detail filters and parent totals have records
+to work with. Output and setup notes give the keys and expected results.
+Change: Bind the inferred query key to one proven synthetic detail key.
+Deduplicate repeated parent keys. Refuse to mix examples with existing rows.
+Delivery: Source release only. No public site or database changes.
+Verification: Offline SQLcl on two retained modules, actual generated insert
+and report SQL against synthetic SQLite fixtures, multi-module isolation,
+authenticated API with simulated export and desktop/mobile FOX checks.
+Remaining: No live Oracle execution, business acceptance or original writes.
+Unsupported joins and customer-supplied query models do not get inferred rows.
+
 ## [0.77.0] - 2026-12-24
 
 ### [feature] Check parent totals and select matching detail rows

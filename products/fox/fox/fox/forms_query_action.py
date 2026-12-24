@@ -153,7 +153,7 @@ def _controls(code):
 ''')
 
 
-def build(group, supporting, occupied, files, render, append, mapping, target, routing, guard=None):
+def build(group, supporting, occupied, files, render, append, mapping, target, routing, guard=None, *, linked=()):
     op, q = group['operation_id'], group['pattern']
     fields = group['visible_columns']
     ticket = dict(routing=routing,operation_id=op,callers=group['callers'],requirements=requirement(op,q),
@@ -209,7 +209,7 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard,guard_table,rejection)
         require(len(code.encode())<30000 and len(report.encode())<30000,'PROCESS_CAPACITY')
         if inferred:
-            seed = prototype.sample(group,proof,inputs,select,key_expression(policy,item),files)
+            seed, covered = prototype.sample(group,proof,inputs,select,key_expression(policy,item),files,linked)
         output, button, _ = render(page,q,None,mapping,fields,target,len(group['callers']),
                                     action=(report,control+_controls(code),guard and guard['reject_characters']),policy=policy,inferred=inferred)
         entry = group['entry']
@@ -232,4 +232,6 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         ticket['key_guard']=guard
     if inferred:
         prototype.attach(files,ticket,group,proof,seed)
+        if covered:
+            ticket['prototype']['linked_units'] = [op['source_unit_id'] for op in covered]
     return ticket

@@ -348,16 +348,18 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  assert.equal(await page.getByText('Other APEX project output will appear here').count(),0);
  // Saved generated actions are guidance, not evidence of runtime or business acceptance.
  await page.setViewportSize({width:1200,height:900});
- await page.evaluate(()=>{window.f.runs[0].generated_actions=[{kind:'parent_detail_total',form:'ORDERS',screen:'ORDERS',field:'TOTAL',related_screen:'LINES',related_field:'AMOUNT',page:10,destination:10},{kind:'selected_detail_filter',form:'ORDERS',screen:'LINES',field:'ORDER_ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21}];});
+ await page.evaluate(()=>{window.f.runs[0].generated_actions=[{kind:'parent_detail_total',form:'ORDERS',screen:'ORDERS',field:'TOTAL',related_screen:'LINES',related_field:'AMOUNT',page:10,destination:10,example_keys:'ABD'},{kind:'selected_detail_filter',form:'ORDERS',screen:'LINES',field:'ORDER_ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21,example_keys:'abd'}];});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  const actions=page.getByText('What to try in APEX (2)');await actions.waitFor();await actions.focus();await page.keyboard.press('Enter');
  await page.getByText(/With no matching details, the total should be zero/).waitFor();await page.getByText(/The original report remains unfiltered/).waitFor();
  await page.getByText(/They have not been runtime verified or accepted by the business/).waitFor();
+ await page.getByText(/try A, B and D. Expect totals of 10, 25 and 0/).waitFor();
+ await page.getByText(/try a, b and d. Expect 2, 1 and 0 matching rows/).waitFor();
  const guide=actions.locator('..');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
  await guide.screenshot({path:path.join(output,'generated-actions-desktop.png')});
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await guide.screenshot({path:path.join(output,'generated-actions-mobile.png')});
- for(const invalid of [[],[{kind:'parent_detail_total',form:'ORDERS',screen:'ORDERS',field:'TOTAL',related_screen:'LINES',related_field:'AMOUNT',page:10,destination:11}],[{kind:'selected_detail_filter',form:' ',screen:'LINES',field:'ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21}],[{kind:'selected_detail_filter',form:'ORDERS',screen:'LINES',field:'ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21,extra:true}],Array(3).fill({kind:'selected_detail_filter',form:'ORDERS',screen:'LINES',field:'ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21})]){
+ for(const invalid of [[{kind:'parent_detail_total',form:'ORDERS',screen:'ORDERS',field:'TOTAL',related_screen:'LINES',related_field:'AMOUNT',page:10,destination:10,example_keys:'XYZ'}],[],[{kind:'parent_detail_total',form:'ORDERS',screen:'ORDERS',field:'TOTAL',related_screen:'LINES',related_field:'AMOUNT',page:10,destination:11}],[{kind:'selected_detail_filter',form:' ',screen:'LINES',field:'ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21}],[{kind:'selected_detail_filter',form:'ORDERS',screen:'LINES',field:'ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21,extra:true}],Array(3).fill({kind:'selected_detail_filter',form:'ORDERS',screen:'LINES',field:'ID',related_screen:'ORDERS',related_field:'ID',page:20,destination:21})]){
   await page.evaluate(invalid=>{window.f.runs[0].generated_actions=invalid;},invalid);await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
  }
  await page.evaluate(()=>{delete window.f.runs[0].generated_actions;});await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByText('Synthetic saved run').waitFor();assert.equal(await page.getByText(/What to try in APEX/).count(),0);

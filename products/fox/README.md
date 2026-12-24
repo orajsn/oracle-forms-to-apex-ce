@@ -1,5 +1,11 @@
 # FOX: Form to APEX
 
+**Connected examples (0.78.0):** In a fresh test schema, run the setup
+scripts in order. For eligible inferred queries, **What to try in APEX**
+shows three keys to check. The first has two detail rows, the second one,
+and the last none. Supported totals show 10, 25 and 0 respectively.
+These are invented examples, not legacy values or verified business rules.
+
 **Try the generated behavior (0.77.0):** Open **Output → What to try in APEX**
 for supported forms. Check a parent total, or use **Choose parent → Show
 matching details** on an eligible report. The setup notes list the same pages

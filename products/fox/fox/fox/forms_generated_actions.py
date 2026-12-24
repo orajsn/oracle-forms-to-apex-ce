@@ -22,6 +22,7 @@ def action_for(operation, objects):
 def verified_actions(ledger, files):
     """Only the retained, already-authenticated result can contribute guidance."""
     actions = []
+    examples = None
     for row in ledger['code_units']:
         op = row.get('target') or {}
         if not isinstance(op, dict) or 'try_action' not in op:
@@ -38,6 +39,12 @@ def verified_actions(ledger, files):
                 or action['kind'] != op['kind'] or action['page'] != page
                 or action['destination'] != (page if total else op['page_id'])):
             raise ValueError('Generated action does not match its retained native operation.')
+        if 'example_keys' in action:
+            if examples is None:
+                from .forms_linked_samples import linked_keys
+                examples = linked_keys(files)
+            if action['example_keys'] not in ('ABD', 'abd') or examples.get(row['source_unit_id']) != action['example_keys']:
+                raise ValueError('Unproven sample keys.')
         actions.append(action)
     return actions
 
@@ -55,4 +62,8 @@ def walkthrough(actions):
             if a['kind'] == 'parent_detail_total' else
             f"Choose parent, then Show matching details on a row in {a['related_screen']}. "
             f"Page {a['destination']} shows only {field} matching {other}. The starting report is unfiltered."))
+        if 'example_keys' in a:
+            first, second, empty = a['example_keys']
+            expected = ('totals 10, 25 and 0' if a['kind'] == 'parent_detail_total' else '2, 1 and 0 matching rows')
+            lines.append(f"  After sample-data.sql, try {first}, {second} and {empty}: expect {expected}, respectively.")
     return lines + ['']

@@ -8,6 +8,7 @@ export default function GeneratedActions({actions}:{actions:GeneratedAction[]}) 
   {actions.map((action,i)=><section key={i}>
    <h4>{action.form} · {action.screen}</h4>
    {action.kind==='parent_detail_total'?<p>On parent report page {action.page}, check that {action.field} totals {action.related_field} from {action.related_screen}. With no matching details, the total should be zero.</p>:<p>On report page {action.page}, select <strong>Choose parent</strong>. Find a row in {action.related_screen} and select <strong>Show matching details</strong>. On page {action.destination}, check that every {action.screen}.{action.field} matches the selected {action.related_screen}.{action.related_field}. The original report remains unfiltered.</p>}
+   {action.example_keys&&<p>After running sample-data.sql, try {action.example_keys[0]}, {action.example_keys[1]} and {action.example_keys[2]}. {action.kind==='parent_detail_total'?'Expect totals of 10, 25 and 0.':'Expect 2, 1 and 0 matching rows.'}</p>}
   </section>)}
  </details>;
 }

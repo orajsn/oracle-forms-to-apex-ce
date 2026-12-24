@@ -24,6 +24,7 @@ from .forms_discrepancies import build_discrepancies, validate_discrepancies, bu
 from .forms_relation_plan import build_relation_plan
 from .forms_parent_totals import parent_totals
 from .forms_selected_details import selected_details
+from .forms_linked_samples import linked_keys
 from .forms_generated_actions import action_for, verified_actions, walkthrough
 from .forms_assignment_plan import build_assignment_plan
 from .forms_policy_plan import build_policy_plan
@@ -216,7 +217,7 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 41,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 42,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -224,7 +225,7 @@ def mapping_catalog():
                                 "forms_rate_choices.py", "forms_rate_workspace.py", "forms_rate_numbers.py",
                                 "forms_rate_create_defaults.py", "forms_rate_parent.py", "forms_rate_parent_page.py", "forms_rate_field_coverage.py", "forms_display_projection.py",
                                 "forms_checkbox_group.py", "forms_checkbox_workspace.py", "forms_parent_totals.py",
-                                "forms_selected_details.py", "forms_generated_actions.py",
+                                "forms_selected_details.py", "forms_generated_actions.py", "forms_linked_samples.py",
                                 "xml_supporting_inputs.py", "intake.py",
                                 "forms_facts.py", "forms_understanding_packet.py", "forms_blueprint.py", "forms_mapping_gaps.py", "forms_relation_plan.py", "forms_assignment_plan.py", "forms_policy_plan.py", "forms_order_rules.py", "forms_buffer_plan.py", "forms_discrepancies.py", "forms_lookup_plan.py", "forms_guarded_query.py", "forms_session_defaults.py", "forms_manifest_filter.py", "forms_record_entry.py", "forms_draft_policy.py", "forms_synthetic_save.py", "forms_lov_return.py", "forms_master_detail.py", "forms_detail_clear.py", "forms_item_validation.py", "forms_draft_providers.py", "forms_interface_inventory.py", "forms_approval_plan.py", "forms_approval_action.py",
                                 "forms_staged_query_plan.py", "forms_staged_query.py", "forms_query_refresh.py", "forms_query_preview.py",
@@ -1241,8 +1242,9 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             source_adapters[uid] = (operation, reason)
     ordered = {op["source_unit_id"]: op for op in order_receipt["generated_operations"]}
     from .forms_query_preview import attach as attach_query_previews
-    refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting)
     selected = selected_details(documents, packet, chunks, trace, pristine_reports, files, display_receipt)
+    refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting,
+                                         detail_actions=[*totals, *selected['generated_operations']])
     if selected['generated_operations'] or selected['gaps']:
         files['fox-package/selected-details.json'] = _bytes(selected)
     for op in selected['generated_operations']:
@@ -1449,10 +1451,13 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
         ledger_units.append({**deepcopy(row), "rule_id": _BEHAVIOR_RULES[op["kind"]] if op else "fox.behavior.unresolved-unit",
             "source_file": source_files[row["source_owner_id"]],
             "rule_revision": 1, "target": deepcopy(generated.get(row["source_unit_id"]))})
+    examples = linked_keys(files)
     for row in ledger_units:
         uid = row["source_unit_id"]
         if row['reason'] in ('parent_detail_total_generated', 'selected_detail_filter_generated'):
             row['target']['try_action'] = action_for(row['target'], source_objects)
+            if uid in examples:
+                row['target']['try_action']['example_keys'] = examples[uid]
         if uid in display_units:
             proof, projection = display_units[uid]
             row.update(rule_id="fox.display.saved-row-label", target={

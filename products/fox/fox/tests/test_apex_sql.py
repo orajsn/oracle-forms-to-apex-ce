@@ -50,6 +50,31 @@ def test_selected_details_in_authenticated_result_and_both_handoffs(client, monk
             assert 'not runtime verified or business accepted' in notes
 
 
+def test_generated_samples_link_search_to_both_actions_and_download(client, monkeypatch):
+    from test_forms_linked_samples import source
+    from test_xml_mapping_web import publish_prepared_fixture
+    monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+    # Staging DML requires preparation provenance. Model only the hosted extractor.
+    publish_prepared_fixture(client, source()[0])
+    c, root, _, _, run = finish(client, [])
+    assert {a['kind']: a['example_keys'] for a in run['generated_actions']} == {
+        'parent_detail_total': 'ABD', 'selected_detail_filter': 'ABD'}
+    endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
+    request = dict(package_sha256=run['package_sha256'], create_build_app=True)
+    assert c.post(endpoint, json=request).status_code == 202
+    assert sql.process(connection(root), root, built)
+    with ZipFile(BytesIO(c.get(endpoint + '/bundle.zip').content)) as setup:
+        notes = setup.read('README.txt').decode()
+        assert 'try A, B and D: expect totals 10, 25 and 0' in notes
+        assert 'try A, B and D: expect 2, 1 and 0 matching rows' in notes
+        samples = setup.read('sample-data.sql')
+        assert b'-- Linked synthetic details' in samples
+        assert samples == c.get(endpoint + '/sample-data.sql').content
+        with ZipFile(BytesIO(c.get(run['download_url']).content)) as package:
+            assert samples == package.read(sql.SAMPLE)
+    assert c.get(endpoint.removesuffix('/apex-sql')).json()['generated_actions'] == run['generated_actions']
+
+
 def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'

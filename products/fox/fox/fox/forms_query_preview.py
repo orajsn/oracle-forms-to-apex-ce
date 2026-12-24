@@ -140,7 +140,8 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
     return _append(body, controls), button, sql
 
 
-def attach(documents, packet, chunks, trace, files, *, supporting=()):
+def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_actions=()):
+    from .forms_linked_samples import candidates
     objects, props = _source_objects(documents, packet)
     by_id = {c['code_unit_id']:c for c in chunks}
     groups, owners = {}, {}
@@ -160,6 +161,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
     occupied = {int(m[1]) for f in files if (m:=re.fullmatch(r'pages/p(\d+)-[^/]+\.apx',f))}
     pages, links, tickets = [], {}, []
     additions=include_siblings(groups,owners,by_id,objects)
+    samples = candidates(trace, files, detail_actions, groups)
     for (module,bid,body), callers in groups.items():
         if len(callers)<2 or any(owners[x['item']]!=1 for x in callers):
             continue
@@ -204,7 +206,8 @@ def attach(documents, packet, chunks, trace, files, *, supporting=()):
                     if by_id[c['unit']]['sha256']!=body}
         if variants:
             pages[-1]['variant_unit_sha256']=variants
-        ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing, guard)
+        ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing,
+                               guard, linked=samples.get(bid, ()))
         if 'key_guard' in ticket:
             extra=ticket['key_guard']
             links[extra['unit']]=dict(operation_id=ident,native_page=ticket['page_file'],

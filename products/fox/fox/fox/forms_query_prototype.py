@@ -8,6 +8,7 @@ import re
 
 from .forms_manifest_filter import _canonical, _sha
 from .forms_query_contract import require
+from .forms_linked_samples import linked_examples
 
 SEED = 'fox-package/sample-data.sql'
 MAPPING = 'fox-package/column-mapping.csv'
@@ -87,7 +88,7 @@ def _literal(col, dtype, key, ordinal, filters):
     return "'"+('Demo '+key+' '+str(ordinal+1))[:width]+"'"
 
 
-def sample(group,proof,inputs,select,expression,files):
+def sample(group,proof,inputs,select,expression,files,linked=()):
     q=group['pattern']
     keys={q['key'],q['optional_join']['right']}
     filters={f['source']:f for f in q['filters']}
@@ -113,6 +114,7 @@ def sample(group,proof,inputs,select,expression,files):
         'CREATE TABLE '+home+' (',1)[1].split(';',1)[0]
     required=set(re.findall(r'(F_[A-F0-9]{24}) [^,\n]+NOT NULL',original))
     # Seed only an empty, fully nullable report. The join works independently.
+    covered = []
     if not required:
         positions={p['destination']:i for i,p in enumerate(q['projection'],1)}
         cols=', '.join(f['column'] for f in fields)
@@ -120,10 +122,16 @@ def sample(group,proof,inputs,select,expression,files):
         examples = "'a','b','d'" if expression.startswith('LOWER(') else "'A','B','D'"
         sql=select.replace(' = '+expression," IN ("+examples+")")
         require(sql!=select and ':' not in sql,'SEED_BIND')
+        details, covered = linked_examples(group, linked, expression.startswith('LOWER('))
         lines.extend([f'  select count(*) into n from {home};','  if n=0 then',
-                      f'    insert into {home} ({cols})',f'    select {slots} from (',sql,'    );','  end if;'])
+                      f'    insert into {home} ({cols})',f'    select {slots} from (',sql,'    );'])
+        if details:
+            lines.extend(["  else raise_application_error(-20063,'Demo parents already populated.');",
+                          '  end if;', '  -- Linked synthetic details', *details])
+        else:
+            lines.append('  end if;')
     lines.extend(['exception when others then','  rollback to fox_sample;','  raise;','end;','/'])
-    return ('\n'.join(lines)+'\n').encode('ascii')
+    return ('\n'.join(lines)+'\n').encode('ascii'), covered
 
 
 def attach(files, ticket, group, proof, seed):
