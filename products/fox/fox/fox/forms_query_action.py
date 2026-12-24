@@ -232,6 +232,10 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         ticket['key_guard']=guard
     if inferred:
         prototype.attach(files,ticket,group,proof,seed)
-        if covered:
-            ticket['prototype']['linked_units'] = [op['source_unit_id'] for op in covered]
+        unit_ids = [op['source_unit_id'] for op in covered if op['kind'] != 'saved_detail_text']
+        text_ids = [op['relation_id'] for op in covered if op['kind'] == 'saved_detail_text']
+        if unit_ids:
+            ticket['prototype']['linked_units'] = unit_ids
+        if text_ids:
+            ticket['prototype']['text_examples'] = text_ids
     return ticket

@@ -1,5 +1,12 @@
 # FOX: Form to APEX
 
+**Edit a required detail field (0.80.0):** In Output, expand **How to try
+saved text in APEX**. From the parent report open the indicated detail,
+choose **Edit text**, enter one nonblank line within its byte limit, and
+choose **Save text**. Reopen that row to verify the change. Only one
+unambiguous eligible field is supported per related report. Original
+business triggers are not executed and no customer data is changed.
+
 **Edit and reopen a saved amount (0.79.0):** Follow **What to try in APEX**
 to a supported related report. Choose **Edit amount**, change one synthetic
 value, **Save amount**, then reopen the row and refresh the parent report.

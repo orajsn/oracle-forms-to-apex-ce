@@ -365,6 +365,22 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
   await page.evaluate(invalid=>{window.f.runs[0].generated_actions=invalid;},invalid);await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
  }
  await page.evaluate(()=>{delete window.f.runs[0].generated_actions;});await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByText('Synthetic saved run').waitFor();assert.equal(await page.getByText(/What to try in APEX/).count(),0);
+ // Saved text metadata is independently bounded, and describes synthetic output only.
+ const textEdit={form:'ORDERS',parent:'ORDERS',screen:'LINES',field:'NOTE',page:10,details:11,editor:12,max_bytes:100,examples:true,selector:null};
+ const otherEdit={...textEdit,field:'DESCRIPTION',page:20,details:21,editor:22,selector:23,examples:false};
+ await page.evaluate(edits=>{window.f.runs[0].saved_text_edits=edits;},[textEdit,otherEdit,{...otherEdit,field:'COMMENT'}]);
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ const textGuide=page.getByText('How to try saved text in APEX (3)');await textGuide.waitFor();await textGuide.focus();await page.keyboard.press('Enter');
+ await page.getByText(/Synthetic test data only/).waitFor();await page.getByText(/does not establish trigger parity/).waitFor();
+ assert.equal(await page.getByText('View related records',{exact:true}).count(),1);assert.equal(await page.getByText('Choose related records',{exact:true}).count(),2);
+ assert.equal(await page.getByText('Edit text',{exact:true}).count(),3);assert.equal(await page.getByText('Save text',{exact:true}).count(),3);assert.equal(await page.getByText('Try example keys A and B.').count(),1);
+ await page.setViewportSize({width:1200,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await textGuide.locator('..').screenshot({path:path.join(output,'saved-text-desktop.png')});
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await textGuide.locator('..').screenshot({path:path.join(output,'saved-text-mobile.png')});
+ for(const invalid of [[],Array(51).fill(textEdit),null,[{...textEdit,extra:true}],[{...textEdit,field:' '}],[{...textEdit,form:'x'.repeat(129)}],[{...textEdit,page:0}],[{...textEdit,details:100000}],[{...textEdit,editor:1.5}],[{...textEdit,selector:10}],[{...textEdit,editor:11}],[{...textEdit,max_bytes:0}],[{...textEdit,max_bytes:4001}],[{...textEdit,examples:'true'}],[{...textEdit,selector:undefined}]]){
+  await page.evaluate(invalid=>{window.f.runs[0].saved_text_edits=invalid;},invalid);await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
+ }
+ await page.evaluate(edit=>{window.f.runs[0]={...window.f.runs[0],saved_text_edits:[edit],state:'PROCESSING',format_validated:false,generated_units:null,unsupported_units:null,total_units:null,download_url:null,package_sha256:null};},textEdit);await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();
+ await page.evaluate(()=>{window.f.runs[0]=window.run('123e4567-e89b-42d3-a456-426614174000');});await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByText('Synthetic saved run').waitFor();assert.equal(await page.getByText(/How to try saved text/).count(),0);
  assert.equal(await page.getByRole('checkbox').count(),0,'Output cannot consent to another generation');assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).getAttribute('href'),`/api/projects/${pid}/xml-mapping/runs/${rid}/download`);assert.equal(await page.evaluate(()=>window.f.posts),postsBeforeOutput);await page.screenshot({path:path.join(output,'same-output-mobile.png'),fullPage:true});assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

@@ -25,6 +25,7 @@ from .forms_relation_plan import build_relation_plan
 from .forms_parent_totals import parent_totals
 from .forms_selected_details import selected_details
 from .forms_saved_amount import attach_amount_editors, MEMBER as AMOUNT_MEMBER
+from . import forms_saved_text
 from .forms_linked_samples import linked_keys
 from .forms_generated_actions import action_for, verified_actions, walkthrough
 from .forms_assignment_plan import build_assignment_plan
@@ -218,7 +219,7 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 43,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 44,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -234,6 +235,7 @@ def mapping_catalog():
                                 "forms_query_metadata.py", "query_metadata.sql", "forms_query_prototype.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
+                                "forms_saved_text.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
                                 "forms_item_entry_workflow.py", "forms_gap_requirements.py",
                                 "forms_bag_entry_wiring.py", "forms_note_entry_wiring.py")}
@@ -1251,8 +1253,11 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
     if amount_receipt:
         files[AMOUNT_MEMBER] = _bytes(amount_receipt)
         editors = {op['source_unit_id']: op for op in amount_receipt['generated_operations']}
+    text_edits = forms_saved_text.attach(documents, packet, chunks, trace, relation_plan, relation_receipt,
+                                         selected, totals, files)
     refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting,
-                                         detail_actions=[*totals, *selected['generated_operations']])
+                                         detail_actions=[*totals, *selected['generated_operations'], *text_edits])
+    forms_saved_text.save_receipt(text_edits, files, trace['source_binding'])
     if selected['generated_operations'] or selected['gaps']:
         files['fox-package/selected-details.json'] = _bytes(selected)
     for op in selected['generated_operations']:
@@ -1687,6 +1692,9 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
         "before a format-validated handoff. Import/schema changes require separate authorization.\n"
     ).encode("utf-8")
     actions = verified_actions(ledger, files)
+    if text_edits:
+        guides = forms_saved_text.verified(files, trace['source_binding'])
+        files['fox-package/README.md'] += '\n'.join(forms_saved_text.instructions(guides)).encode()
     if actions:
         files['fox-package/README.md'] += ('\n'.join(walkthrough(actions)) + '\n').encode()
     if checkbox_drafts:

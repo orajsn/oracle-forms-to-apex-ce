@@ -99,6 +99,27 @@ def test_saved_amount_editor_guide_matches_real_generated_pages(client, monkeypa
         assert 'Save amount' in readme and 'synthetic test data only' in readme
 
 
+def test_related_text_editor_reopens_with_matching_setup_guide(client, monkeypatch):
+    from test_forms_saved_text import source
+    from test_xml_mapping_web import publish_prepared_fixture
+    monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+    publish_prepared_fixture(client, source()[0])
+    c, root, _, _, run = finish(client, [])
+    guide, = run['saved_text_edits']
+    assert guide['examples'] is True and guide['field'] == 'NOTE_TEXT' and guide['max_bytes'] == 30
+    assert run['generated_units'] == 0  # no trigger credit for an adapted editor
+    endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
+    assert c.post(endpoint, json=dict(package_sha256=run['package_sha256'], create_build_app=True)).status_code == 202
+    assert sql.process(connection(root), root, built)
+    assert c.get(endpoint.removesuffix('/apex-sql')).json()['saved_text_edits'] == [guide]
+    for url, member in [(run['download_url'], 'fox-package/README.md'), (endpoint + '/bundle.zip', 'README.txt')]:
+        with ZipFile(BytesIO(c.get(url).content)) as z:
+            notes = z.read(member).decode()
+            assert f"On page {guide['details']}, choose Edit text" in notes
+            assert f"On page {guide['editor']}, change NOTES.NOTE_TEXT" in notes
+            assert 'Save text' in notes and '30 bytes' in notes and 'key A (two details)' in notes
+
+
 def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'

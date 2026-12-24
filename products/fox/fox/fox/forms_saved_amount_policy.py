@@ -1,13 +1,36 @@
 """Scope synthetic amount edits to statically resolved permissions or a proven entry branch."""
 import re
 
-from .forms_behavior_plan import _Parser, _tokens, decode_control_entities
+from .forms_behavior_plan import _Parser, _tokens, _decode_controls, decode_control_entities
 from .forms_interface_inventory import _arguments, _lex
 
 
 def _need(test):
     if not test:
         raise ValueError('amount_dynamic_policy_unresolved')
+
+
+def protected_items(objects, props, relation_plan, selected):
+    """A relation that failed to render is not evidence of a nonkey."""
+    plans = relation_plan['operations']
+    planned = {op['relation_id'] for op in plans}
+    keys = {p[side] for op in plans + selected['generated_operations']
+            for p in op['join_pairs'] for side in ('parent_item_id', 'child_item_id')}
+    unresolved, unknown_modules = set(), set()
+    for obj in objects.values():
+        if obj['kind'] != 'Relation' or obj['id'] in planned:
+            continue
+        name = props[obj['id']].get('DetailBlock', '').strip().upper()
+        matches = [b['id'] for b in objects.values() if b['kind'] == 'Block'
+                   and b['module_id'] == obj['module_id'] and name
+                   and (b['name'] or '').upper() == name]
+        if len(matches) != 1 or not obj['block_id']:
+            unknown_modules.add(obj['module_id'])
+        else:
+            unresolved.update((obj['block_id'], matches[0]))
+    keys.update(o['id'] for o in objects.values() if o['kind'] == 'Item'
+                and (o['block_id'] in unresolved or o['module_id'] in unknown_modules))
+    return keys
 
 
 def _entry(text, block_name):
@@ -44,7 +67,7 @@ def _one_word(arg):
     return arg[0][1].upper() if len(arg) == 1 and arg[0][0] == 'word' else None
 
 
-def edit_guard(item, parent, objects, props, units, texts):
+def edit_guard(item, parent, objects, props, units, texts, *, static_only=False):
     block = objects[item['block_id']]
     block_name = block['name'].upper()
     module = item['module_id']
@@ -54,11 +77,15 @@ def edit_guard(item, parent, objects, props, units, texts):
         owner = objects[unit['owner_id']]
         if owner['module_id'] != module:
             continue
-        text, _ = decode_control_entities(texts[unit['id']]['text'])
+        raw = texts[unit['id']]['text']
+        if static_only:
+            text, _ = _decode_controls(raw, opaque_strings=True)
+        else:
+            text, _ = decode_control_entities(raw)
         if owner['kind'] == 'Trigger' and (owner['name'] or '').upper() == 'WHEN-NEW-RECORD-INSTANCE':
             _need(owner['block_id'] is not None)
             if owner['block_id'] == item['block_id']:
-                _need(owner['parent_id'] == item['block_id'])
+                _need(not static_only and owner['parent_id'] == item['block_id'])
                 entry.append((_entry(text, block_name), unit))
         tokens, errors = _lex(text)
         _need(not errors)

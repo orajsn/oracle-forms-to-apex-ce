@@ -1,4 +1,4 @@
-"""Explicit update-only adaptation for the saved rows behind an accepted SUM."""
+"""Shared selected-row update renderer and source-bound SUM adapter."""
 from collections import Counter
 import hashlib
 import re
@@ -8,11 +8,18 @@ from forms2apex.native_display_projection import _show_column
 from .forms_behavior_plan import _source_objects
 from .forms_numeric_correction_page import _item
 from .forms_saved_amount_rules import amount_rules, numeric_plsql
-from .forms_saved_amount_policy import edit_guard
+from .forms_saved_amount_policy import edit_guard, protected_items
 from .forms_synthetic_save import _table_proof
 
 MEMBER = 'fox-package/saved-amounts.json'
 SAVE = 'FOX_AMOUNT_SAVE'
+
+
+def _text_limit(op):
+    limit = op.get('max_bytes')
+    if limit is not None and (type(limit) is not int or not 1 <= limit <= 4000):
+        raise ValueError('saved_text_byte_limit')
+    return limit
 
 
 def _need(condition, reason):
@@ -34,7 +41,26 @@ def _code(op, columns):
     parent, child = op['parent_table'], op['detail_table']
     pkey, ckey = op['parent_column'], op['child_column']
     prefix = f'P{page}_'
-    collection = 'FOX_AMOUNT_' + str(page)
+    limit = _text_limit(op)
+    collection = ('FOX_TEXT_' if limit else 'FOX_AMOUNT_') + str(page)
+    request = 'FOX_TEXT_SAVE' if limit else SAVE
+    value_type = 'varchar2(4000)' if limit else 'number'
+    initial = "l_old" if limit else "to_char(l_old,'TM9','NLS_NUMERIC_CHARACTERS=''.,''')"
+    if limit:
+        validator = f"""function parse_text(p_text varchar2) return varchar2 is
+begin
+  if p_text is null or lengthb(p_text)>{limit} or
+     regexp_like(p_text,'[[:cntrl:]]') or not regexp_like(p_text,'[^[:space:]]') then
+    raise_application_error(-20052,'Invalid text.');
+  end if;
+  return p_text;
+end parse_text;"""
+        parse = 'parse_text'
+        error = f'Enter one nonblank line of up to {limit} bytes. Nothing was saved.'
+    else:
+        validator = numeric_plsql(op['rules'])
+        parse = 'parse_amount'
+        error = 'Enter an amount within the displayed limits. Nothing was saved.'
     guard = op['entry_guard']
     parent_fields = [f'p.{pkey}']
     predicate = ''
@@ -57,7 +83,7 @@ from {child} c join {parent} p on p.{pkey}=c.{ckey}
 where c.FOX_ROW_ID=l_row and p.FOX_ROW_ID=l_parent{predicate};"""
     declarations = f"""l_row number := :{prefix}ROW_ID;
 l_parent number := :{prefix}PARENT_ID;
-l_old number;
+l_old {value_type};
 l_now varchar2(64);"""
     opening = f"""declare
 {declarations}
@@ -70,7 +96,7 @@ if :REQUEST is not null then return; end if;
 apex_collection.create_or_truncate_collection(p_collection_name=>'{collection}');
 apex_collection.add_member(p_collection_name=>'{collection}',p_c001=>:{prefix}NONCE,
   p_c002=>l_now,p_n001=>l_row,p_n002=>l_parent,p_d001=>sysdate+30/1440);
-:{prefix}VALUE:=to_char(l_old,'TM9','NLS_NUMERIC_CHARACTERS=''.,''');
+:{prefix}VALUE:={initial};
 exception when no_data_found then
   :{prefix}NONCE:=null;
   apex_error.add_error(p_message=>'Unavailable or locked by parent status. Check the parent and select the detail again.',
@@ -82,16 +108,16 @@ and ({col}=l_old or ({col} is null and l_old is null))
 and exists (select 1 from {parent} p where p.FOX_ROW_ID=l_parent and p.{pkey}={child}.{ckey}{predicate});"""
     saving = f"""declare
 {declarations}
-l_value number; l_lock number; l_base varchar2(64); l_error number;
-{numeric_plsql(op['rules'])}
+l_value {value_type}; l_lock number; l_base varchar2(64); l_error number;
+{validator}
 begin
 savepoint fox_amount_save;
-if :REQUEST is null or :REQUEST<>'{SAVE}' or :{prefix}NONCE is null then
+if :REQUEST is null or :REQUEST<>'{request}' or :{prefix}NONCE is null then
   raise_application_error(-20051,'Invalid request.'); end if;
 begin
-  l_value:=parse_amount(:{prefix}VALUE);
+  l_value:={parse}(:{prefix}VALUE);
 exception when others then
-  raise_application_error(-20052,'Invalid amount.');
+  raise_application_error(-20052,'Invalid input.');
 end;
 select FOX_ROW_ID into l_lock from {parent} where FOX_ROW_ID=l_parent for update nowait;
 {peer_lock}
@@ -109,7 +135,7 @@ exception when others then
   l_error:=sqlcode;
   rollback to fox_amount_save;
   apex_error.add_error(p_message=>case
-    when l_error=-20052 then 'Enter an amount within the displayed limits. Nothing was saved.'
+    when l_error=-20052 then '{error}'
     when l_error=-54 then 'This record is busy. Retry after the other edit finishes.'
     else 'Nothing saved. The row or parent changed, the edit expired, or the save failed. Reopen the saved value.' end,
     p_display_location=>apex_error.c_inline_in_notification);
@@ -118,8 +144,10 @@ end;"""
     return opening, saving, sql
 
 
-def _editor(op, opening, saving):
-    page, entry = op['page_id'], op['entry_page_id']
+def _hint(op):
+    limit = _text_limit(op)
+    if limit:
+        return f'Enter one nonblank line, up to {limit} bytes. Some characters use more than one byte.'
     rules = op['rules']
     hint = ('Use a whole number.' if not rules['scale'] else
             f"Use a decimal point and at most {rules['scale']} decimal places.")
@@ -132,30 +160,38 @@ def _editor(op, opening, saving):
     if rules['max_value'] is not None:
         hint += ' Maximum: ' + rules['max_value'] + '.'
     hint += ' Required.' if rules['required'] else ' Blank clears this amount.'
+    return hint + ' No thousands separators.'
+
+
+def _editor(op, opening, saving):
+    page, entry = op['page_id'], op['entry_page_id']
+    field = 'text' if _text_limit(op) else 'amount'
+    request = 'FOX_TEXT_SAVE' if field == 'text' else SAVE
+    after = 'Reopen the row to check the new text.' if field == 'text' else 'Return to the parent report and refresh its total.'
     target = f'''page: {entry}
                 clearCache: {entry}
                 items: {{ P{entry}_PARENT_ID: "&P{page}_PARENT_ID." }}'''
     items = ''.join(_item(page, name, hidden=True) for name in ('ROW_ID', 'PARENT_ID', 'NONCE'))
-    open_process = native_buffer._process('open-saved-amount', opening, point='beforeHeader')
-    process = native_buffer._process('save-synthetic-amount', saving, point='processing')
+    open_process = native_buffer._process('open-saved-' + field, opening, point='beforeHeader')
+    process = native_buffer._process('save-synthetic-' + field, saving, point='processing')
     _need(process.endswith('    )\n'), 'process_shape')
     process = process[:-6] + f'''        serverSideCondition {{ type: requestIsContainedInValue
-            value: {SAVE} }}
+            value: {request} }}
     )
 '''
     text = f'''page {page} (
-    name: Edit saved amount {page}
-    alias: FOX_AMOUNT_{page}
-    title: Edit saved amount
+    name: Edit saved {field} {page}
+    alias: FOX_{field.upper()}_{page}
+    title: Edit saved {field}
     appearance {{ pageTemplate: @/standard
         templateOptions: #DEFAULT# }}
     advanced {{ reloadOnSubmit: always }}
     security {{ authentication: required
         pageAccessProtection: argumentsMustHaveChecksum }}
     region editor (
-        name: Edit amount
+        name: Edit {field}
         type: staticContent
-        source {{ htmlCode: "<p>Synthetic data only. {hint} No thousands separators.</p><p>Save updates this test row only. Reopen discards unsaved input. Edits expire after 30 minutes or when you open another row in this editor. Return to the parent report and refresh its total. Original Forms events are not run.</p>" }}
+        source {{ htmlCode: "<p>Synthetic data only. {_hint(op)}</p><p>Save updates this test row only. Reopen discards unsaved input. Edits expire after 30 minutes or when you open another row in this editor. {after} Original Forms events are not run.</p>" }}
         layout {{ sequence: 5
             slot: body }}
         appearance {{ template: @/standard }}
@@ -163,7 +199,7 @@ def _editor(op, opening, saving):
 {items}    pageItem P{page}_VALUE (
         type: textField
         settings {{ trimSpaces: none }}
-        label {{ label: Amount }}
+        label {{ label: {field.capitalize()} }}
         layout {{ sequence: 20
             region: @editor
             slot: regionBody }}
@@ -172,9 +208,9 @@ def _editor(op, opening, saving):
             dataType: varchar2 }}
         security {{ sessionStateProtection: unrestricted }}
     )
-    button save-amount (
-        buttonName: {SAVE}
-        label: Save amount
+    button save-{field} (
+        buttonName: {request}
+        label: Save {field}
         layout {{ sequence: 10
             region: @editor
             slot: change }}
@@ -185,8 +221,8 @@ def _editor(op, opening, saving):
             language: plsql
             plsqlExpression: ":P{page}_NONCE is not null" }}
     )
-    button cancel-amount (
-        buttonName: FOX_AMOUNT_CANCEL
+    button cancel-{field} (
+        buttonName: FOX_{field.upper()}_CANCEL
         label: Cancel
         layout {{ sequence: 20
             region: @editor
@@ -195,8 +231,8 @@ def _editor(op, opening, saving):
         behavior {{ action: redirectThisApp
             target: {{ {target} }} }}
     )
-    button reopen-amount (
-        buttonName: FOX_AMOUNT_REOPEN
+    button reopen-{field} (
+        buttonName: FOX_{field.upper()}_REOPEN
         label: Reopen saved value
         layout {{ sequence: 30
             region: @editor
@@ -215,7 +251,7 @@ def _editor(op, opening, saving):
         behavior {{ type: pageOrUrl
             target: {{ {target} }} }}
         serverSideCondition {{ type: requestIsContainedInValue
-            value: {SAVE} }}
+            value: {request} }}
     )
 )
 '''
@@ -238,15 +274,37 @@ def _entry(raw, op):
         _need(count == 1, 'query_context_changed')
         text = text.replace('            storage: session\n', '            storage: request\n', 1)
     _need('            storage: request\n' in text, 'request_context')
-    text = native_relations._link(text, page, 'Edit amount')
-    original = f'P{page}_PARENT_ID: "#FOX_ROW_ID#"'
-    _need(text.count(original) == 1, 'unexpected_row_link')
-    text = text.replace(original, f'P{page}_PARENT_ID: "&P{entry}_PARENT_ID."\n'
-                                  f'                        P{page}_ROW_ID: "#FOX_ROW_ID#"')
+    if _text_limit(op):
+        # Region link and the existing column link to grandchildren can coexist.
+        anchor = '        searchBar {\n'
+        _need(text.count(anchor) == 1 and 'linkColumn:' not in text
+              and text.count('        column FOX_ROW_ID (\n') == 1, 'text_link_collision')
+        link = f'''        link {{
+            linkColumn: customTarget
+            target: {{
+                page: {page}
+                clearCache: {page}
+                items: {{
+                    P{page}_PARENT_ID: "&P{entry}_PARENT_ID."
+                    P{page}_ROW_ID: "#FOX_ROW_ID#"
+                }}
+            }}
+            linkIcon: Edit text
+        }}
+'''
+        text = text.replace(anchor, link + anchor, 1)
+        notice = 'Use Edit text to change one saved synthetic detail. Reopen the row to check it.'
+    else:
+        text = native_relations._link(text, page, 'Edit amount')
+        original = f'P{page}_PARENT_ID: "#FOX_ROW_ID#"'
+        _need(text.count(original) == 1, 'unexpected_row_link')
+        text = text.replace(original, f'P{page}_PARENT_ID: "&P{entry}_PARENT_ID."\n'
+                                      f'                        P{page}_ROW_ID: "#FOX_ROW_ID#"')
+        notice = ('Use Edit amount to update one saved synthetic detail. Select the row again to check the saved value. '
+                  'Refresh the parent report to see the total.')
     text = _show_column(text, op['column'])
     text, count = re.subn(r'<p>Read-only related records\..*?</p>',
-        '<p>Use Edit amount to update one saved synthetic detail. Select the row again to check the saved value. '
-        'Refresh the parent report to see the total. Original Forms save and delete events are not run.</p>', text)
+        '<p>' + notice + ' Original Forms save and delete events are not run.</p>', text)
     _need(count == 1, 'related_scope_changed')
     return text.encode()
 
@@ -259,8 +317,7 @@ def attach_amount_editors(documents, packet, chunks, trace, totals, relations, r
     _need(trace['source_binding'] == packet['source_binding'] == relations['source_binding'], 'binding_changed')
     entries = {e['relation_id']: e for e in relations['generated_operations']}
     uses = Counter(t['relation_id'] for t in totals)
-    links = relation_plan['operations'] + selected['generated_operations']
-    keys = {p[k] for t in links for p in t['join_pairs'] for k in ('child_item_id', 'parent_item_id')}
+    keys = protected_items(objects, props, relation_plan, selected)
     units = [u for s in packet['sources'] for u in s['facts']['code_units']]
     texts = {c['code_unit_id']: c for c in chunks}
     triggered = {obj['parent_id'] for obj in objects.values() if obj['kind'] == 'Trigger'}

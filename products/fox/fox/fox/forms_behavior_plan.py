@@ -45,10 +45,20 @@ def decode_control_entities(raw):
     a line comment. Offsets refer to Python characters, not XML byte positions.
     Numeric entities inside literals are ambiguous and never interpreted.
     """
+    return _decode_controls(raw, opaque_strings=False)
+
+
+def _decode_controls(raw, *, opaque_strings):
     out, substitutions, i, state = [], [], 0, "code"
     while i < len(raw):
         entity = _ENTITY.match(raw, i)
         if entity:
+            if state == "string" and opaque_strings:
+                # Policy scanning only: preserve opaque literal bytes, including
+                # control references. Never treat the result as executable text.
+                out.extend(entity.group())
+                i = entity.end()
+                continue
             if state == "string":
                 raise UnsupportedBehavior("numeric_entity_inside_literal")
             cp = int(entity.group(1), 10) if entity.group(1) else int(entity.group(2), 16)

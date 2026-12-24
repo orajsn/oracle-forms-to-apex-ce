@@ -16,6 +16,7 @@ from .forms_understanding_packet import _build
 from .prototype_export_only import _sqlcl_path
 from .xml_mapping_retained import verify_retained_package
 from .forms_generated_actions import verified_actions
+from . import forms_saved_text
 from .forms_mapping_gaps import CATEGORIES
 from .forms_discrepancies import validate_discrepancies
 from .forms_gap_requirements import valid_gap_requirements
@@ -355,6 +356,9 @@ def checked_output(c, root, run, *, interface_csv=False):
     generated = sum(1 for row in ledger['code_units'] if row['status'] == 'generated_wired_adapted')
     details = _gap_fields(gaps, ledger, snapshot['source_binding'])
     actions = verified_actions(ledger, files)
+    guides = forms_saved_text.verified(files, snapshot['source_binding'])
+    if guides:
+        details['saved_text_edits'] = guides
     if actions:
         details['generated_actions'] = actions[:100]
     details['context_summary'] = _context_fields(metadata, ledger)

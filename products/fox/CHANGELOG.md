@@ -239,6 +239,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.80.0] - 2026-12-24
+
+### [feature] Save required text without losing related-record navigation
+
+Impact: Open a related row, edit a required text value, save it and reopen it.
+The original link to other detail records remains available alongside the edit.
+Change: Reuse the selected-row update checks for one eligible nonkey field with
+an explicit byte limit. Show the route and examples in Output and both handoffs.
+No extra trigger credit is assigned for this synthetic adaptation.
+Delivery: Source release only. No hosted upgrade or database import.
+Verification: Two real source packages validated offline with SQLcl, generated
+SQL on synthetic SQLite rows with reopen and conflict checks, authenticated
+test API with simulated SQL export, and desktop/mobile FOX browser tests.
+Remaining: Live APEX, concurrent Oracle sessions and business-owner review.
+Unresolved write events, ambiguous fields and unproven length semantics
+are excluded from editing.
+
 ## [0.79.0] - 2026-12-24
 
 ### [feature] Edit a saved detail amount and recheck the parent total

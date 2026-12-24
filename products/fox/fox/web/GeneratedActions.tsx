@@ -1,5 +1,17 @@
 import React from 'react';
-import type {GeneratedAction} from './xmlMappingPresentation';
+import type {GeneratedAction,SavedTextEdit} from './xmlMappingPresentation';
+
+export function SavedTextInstructions({edits}:{edits:SavedTextEdit[]}) {
+ return <details style={{overflowWrap:'anywhere'}}>
+  <summary>How to try saved text in APEX ({edits.length})</summary>
+  <p>Synthetic test data only. This has not been runtime verified or accepted by the business; it does not establish trigger parity.</p>
+  {edits.map((edit,i)=><section key={i}>
+   <h4>{edit.form} · {edit.screen}.{edit.field}</h4>
+   <p>Open {edit.parent} on page {edit.page}. On a row, select <strong>{edit.selector===null?'View related records':'Choose related records'}</strong>{edit.selector!==null&&<> and choose {edit.screen} on page {edit.selector}</>}. On details page {edit.details}, select <strong>Edit text</strong>. On page {edit.editor}, enter one nonblank line of up to {edit.max_bytes} bytes and select <strong>Save text</strong>. Reopen the row to check the saved text.</p>
+   {edit.examples&&<p>Try example keys A and B.</p>}
+  </section>)}
+ </details>;
+}
 
 export default function GeneratedActions({actions}:{actions:GeneratedAction[]}) {
  return <details style={{overflowWrap:'anywhere'}}>

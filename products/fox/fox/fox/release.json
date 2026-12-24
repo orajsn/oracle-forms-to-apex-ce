@@ -1,10 +1,10 @@
 {
-  "version": "0.79.0",
+  "version": "0.80.0",
   "released_on": "2026-12-24",
-  "title": "Edit a detail amount and refresh its parent total",
+  "title": "Edit and reopen required text on a related row",
   "changes": [
-    "On eligible related reports, edit one synthetic amount, save it, reopen it and refresh the parent total. The editor checks numeric limits and rejects stale changes.",
-    "The setup script uses positive detail amounts and skips incompatible examples. This does not enable legacy writes or certify original business behavior."
+    "On eligible related reports, edit one required text field without replacing the link to other records. Save checks the byte limit, parent and current row.",
+    "Output and setup notes show the exact pages and how to reopen the row. This changes synthetic data only and does not run Forms triggers."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

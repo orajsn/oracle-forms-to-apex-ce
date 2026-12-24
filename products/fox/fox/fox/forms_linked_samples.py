@@ -37,6 +37,10 @@ def candidates(trace, files, actions, query_groups, properties):
             continue
         amount = op['detail_column'] if total else None
         cols = {key['child_column']}
+        if op['kind'] == 'saved_detail_text':
+            if op['max_bytes'] < 7:
+                continue
+            cols.add(op['column'])
         if amount:
             cols.add(amount)
         try:
@@ -76,12 +80,13 @@ def linked_examples(group, plans, lower):
                    and f['source_item_name'] == group['key_item'] for f in fields):
             continue
         amounts = sorted({a for _, _, a, _ in records if a})
-        columns = ', '.join([pair['child_column'], *amounts])
+        texts = [op['column'] for _, _, _, op in records if op['kind'] == 'saved_detail_text']
+        columns = ', '.join([pair['child_column'], *amounts, *texts])
         lines.extend([f'  select count(*) into n from {table};',
                       "  if n<>0 then raise_application_error(-20063,'Demo details already populated.'); end if;"])
-        for value, amount in EXAMPLES:
+        for (value, amount), note in zip(EXAMPLES, ('Demo A1', 'Demo A2', 'Demo B1'), strict=True):
             literal = value.lower() if lower else value
-            values = ', '.join([key] + [str(amount)] * len(amounts))
+            values = ', '.join([key] + [str(amount)] * len(amounts) + [f"'{note}'"] * len(texts))
             lines.extend([f'  insert into {table} ({columns})',
                           f"  select distinct {values} from {group['synthetic_table']} where {key} = '{literal}';",
                           "  if sql%rowcount<>1 then raise_application_error(-20064,'Expected one example key.'); end if;"])

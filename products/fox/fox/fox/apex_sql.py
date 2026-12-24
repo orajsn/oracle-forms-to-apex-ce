@@ -12,6 +12,7 @@ from io import BytesIO
 
 from . import xml_mapping_job as jobs, source_history
 from .forms_generated_actions import walkthrough
+from .forms_saved_text import instructions as text_instructions
 
 PREFIX = 'apex-sql-v1:'
 QUEUED = PREFIX+'queued:'
@@ -206,6 +207,7 @@ def _setup_notes(proof, summary, filename):
         '',
     ])
     lines.extend(walkthrough(summary.get('generated_actions', [])))
+    lines.extend(text_instructions(summary.get('saved_text_edits', [])))
     walkthroughs = [a for a in summary.get('query_actions', []) if a.get('inferred') is True]
     if proof['sample'] and walkthroughs:
         for action in walkthroughs:
