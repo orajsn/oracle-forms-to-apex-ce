@@ -537,7 +537,7 @@ def render_rate_workspace(primary, bundle, page, *, source_page=None, numbers=No
                            'Keep changes before choosing or saving. Discard removes only the selected session draft; saved rows remain. '
                            'Original business writes, source commits, WHEN-CREATE-RECORD and other omitted events are not executed. '
                            'Only the displayed prototype projection is persisted; other source block fields and events remain unrepresented. '
-                           'The existing source POST-CHANGE is wired to changed route inputs on Keep and route Apply when proved; catalogs start empty.')
+                           'The existing source POST-CHANGE is wired to changed route inputs on Keep and route Apply when proved. Use the synthetic catalog examples if included in your setup.')
             label = 'Synthetic row workspace for '+c['source_block_name']
         if block_label and block_label != c['source_block_name']:
             action = 'Choose ' + ch['source_caller_name'] if choosing else 'Rate workspace'

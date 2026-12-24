@@ -18,6 +18,7 @@ from .xml_mapping_retained import verify_retained_package
 from .forms_generated_actions import verified_actions
 from . import forms_saved_text
 from . import forms_setup_check
+from . import forms_workspace_examples
 from .forms_mapping_gaps import CATEGORIES
 from .forms_discrepancies import validate_discrepancies
 from .forms_gap_requirements import valid_gap_requirements
@@ -356,6 +357,9 @@ def checked_output(c, root, run, *, interface_csv=False):
     counts = metadata['behavior_coverage']
     generated = sum(1 for row in ledger['code_units'] if row['status'] == 'generated_wired_adapted')
     details = _gap_fields(gaps, ledger, snapshot['source_binding'])
+    workspace_examples = forms_workspace_examples.verified(files, snapshot['source_binding'])
+    if workspace_examples:
+        details['workspace_examples'] = workspace_examples
     count = forms_setup_check.verified(files, metadata)
     if count is not None:
         details['setup_table_count'] = count

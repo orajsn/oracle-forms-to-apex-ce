@@ -502,6 +502,26 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.getByText('Synthetic saved run').waitFor();
  assert.equal(await page.getByText('Other APEX project output will appear here').count(),0);
  // Saved generated actions are guidance, not evidence of runtime or business acceptance.
+ assert.equal(await page.getByText(/Try the sample records/).count(),0);
+ await page.evaluate(()=>{window.f.runs[0].workspace_examples=[
+  {kind:'draft',parent_page:1,detail_page:2,launcher_page:null,editor_page:7500,catalog_count:0},
+  {kind:'rate',parent_page:5,detail_page:8,launcher_page:8904,editor_page:8900,catalog_count:3}]});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Try the sample records (2 workflows)').click();
+ await page.getByText(/On page 8900, try the 3 lists/).waitFor();
+ await page.getByText('Validate draft records',{exact:true}).waitFor();
+ for(const width of [1200,390]){
+  await page.setViewportSize({width,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.getByText('Try the sample records (2 workflows)').locator('..').screenshot({path:path.join(output,'workspace-examples-'+width+'.png')});
+ }
+ await page.evaluate(()=>{window.f.runs[0].workspace_examples[0].editor_page=1;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByRole('alert').waitFor();
+ assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
+ await page.evaluate(()=>{delete window.f.runs[0].workspace_examples;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Synthetic saved run').waitFor();
  assert.equal(await page.getByText(/Check for setup conflicts/).count(),0);
  await page.evaluate(()=>{window.f.runs[0].setup_table_count=54;});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();

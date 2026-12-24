@@ -204,6 +204,11 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
     </details></>}
   </section>)}
   {run.generated_actions&&<GeneratedActions actions={run.generated_actions}/>}
+  {run.workspace_examples&&<details className="fw-preparation-help">
+   <summary>Try the sample records ({run.workspace_examples.length} {run.workspace_examples.length===1?'workflow':'workflows'})</summary>
+   <p>Run sample-data.sql after schema setup. Choose either of the two test parents. No customer records or saved drafts are supplied.</p>
+   {run.workspace_examples.map(g=><p key={g.editor_page}>On page {g.parent_page}, open related records and select details page {g.detail_page}. {g.kind==='rate'?<>On page {g.launcher_page}, create a draft for that parent. On page {g.editor_page}, try the {g.catalog_count} lists, save a synthetic row and reopen it.</>:<>Choose <strong>Validate draft records</strong> to open page {g.editor_page}. Check the copied key and draft restrictions before adding a value.</>}</p>)}
+  </details>}
   {run.saved_text_edits&&<SavedTextInstructions edits={run.saved_text_edits}/>}
   {run.query_previews?.filter(q=>!run.query_actions?.some(a=>a.preview===q.page&&a.inferred)).map(q=><section key={q.page} className="fw-notice query-preview" aria-label={'Query preview '+q.page}>
    <strong>{q.callers} repeated query actions share one read-only preview</strong>

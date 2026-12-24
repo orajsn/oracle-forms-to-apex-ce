@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.86.0] - 2026-12-24
+
+### [feature] Try parent-linked editors with synthetic examples
+
+Impact: A clean test install can show selectable parents and catalog choices
+instead of empty reports for supported draft and rate workflows.
+Change: Generate two examples per eligible table from existing parent-copy,
+editor and lookup proofs. Check empty targets first, keep user storage empty
+and show the steps in Output and both download guides.
+Delivery: Source only. Existing installations and saved projects are unchanged.
+Verification: Two additional retained Forms sources, SQLcl offline validation,
+generated SQL against isolated SQLite tables, renamed fixtures, authenticated
+API with simulated export, and desktop/mobile FOX browser checks.
+Remaining: These are invented examples. Oracle transaction behavior, installed
+navigation and business acceptance still require separate testing.
+
 ## [0.85.0] - 2026-12-24
 
 ### [feature] Check generated names before setup and isolate repeated projects

@@ -27,6 +27,7 @@ from .forms_selected_details import selected_details
 from .forms_saved_amount import attach_amount_editors, MEMBER as AMOUNT_MEMBER
 from . import forms_saved_text
 from . import forms_setup_check
+from . import forms_workspace_examples
 from .forms_plan_delivery import pack_large_plans
 from . import forms_query_choices
 from . import forms_query_references
@@ -224,7 +225,7 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 48,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 49,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -242,6 +243,7 @@ def mapping_catalog():
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
                                 "forms_saved_text.py", "forms_plan_delivery.py", "forms_project_switcher.py", "forms_setup_check.py",
+                                "forms_workspace_examples.py", "forms_choice_examples.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
                                 "forms_item_entry_workflow.py", "forms_gap_requirements.py",
                                 "forms_bag_entry_wiring.py", "forms_note_entry_wiring.py")}
@@ -1656,7 +1658,7 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
         "prerequisites": ["Matching APEXlang-capable SQLcl/Java for offline format validation.",
             "Separate authority and compatible isolated APEX workspace/schema before any import.",
             "Review synthetic supporting-schema.sql, unresolved behavior and lifecycle adaptations."]
-            + (["Install the private draft and empty lookup catalog tables from supporting-schema.sql in the test schema. Load synthetic choices into the catalog for the row editor; original business tables and Forms events have separate requirements."] if row_lookups else [])
+            + (["Install the private draft and catalog tables in the test schema. Use supplied synthetic examples where available. Original business tables and Forms events have separate requirements."] if row_lookups else [])
             + (["Comparison inputs require target VARCHAR2 collation compatible with USING_NLS_COMP and matching source comparison session settings; format validation does not establish this."]
                if any(op["kind"] == "local_comparison_report_column" for op in behavior_plan["operations"]) else []),
         "provider_calls": 0, "database_imports": 0, **{name: False for name in _FALSE}}
@@ -1745,6 +1747,10 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             b"The preview uses prejoined synthetic rows only. It does not clear or populate a staging table, "
             b"execute source SQL, or commit. Check query-refresh.json for ordered column mappings, exact callers, "
             b"outer join, predicates and unresolved schema ownership. No whole trigger is counted as converted.\n")
+    forms_workspace_examples.attach(files, trace, row_lookups, buffer_plan, save_receipt)
+    example_groups = forms_workspace_examples.verified(files, trace['source_binding'])
+    if example_groups:
+        files['fox-package/README.md'] += '\n'.join(forms_workspace_examples.instructions(example_groups)).encode()
     switcher = attach_project_switcher(packet, trace, files)
     if switcher:
         files['fox-package/project-switcher.json'] = _bytes(switcher)

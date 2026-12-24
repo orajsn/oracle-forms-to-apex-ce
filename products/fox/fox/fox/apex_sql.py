@@ -12,6 +12,7 @@ from io import BytesIO
 
 from . import xml_mapping_job as jobs, source_history
 from . import forms_setup_check
+from . import forms_workspace_examples
 from .forms_generated_actions import walkthrough
 from .forms_query_choices import instructions as choice_instructions
 from .forms_query_references import instructions as reference_instructions
@@ -213,6 +214,7 @@ def _setup_notes(proof, summary, filename):
     lines.extend(jobs.xml_mapping.project_instructions(summary.get('project_forms', [])))
     lines.extend(walkthrough(summary.get('generated_actions', [])))
     lines.extend(text_instructions(summary.get('saved_text_edits', [])))
+    lines.extend(forms_workspace_examples.instructions(summary.get('workspace_examples', [])))
     walkthroughs = [a for a in summary.get('query_actions', []) if a.get('inferred') is True]
     if proof['sample'] and walkthroughs:
         for action in walkthroughs:

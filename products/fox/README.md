@@ -1,5 +1,11 @@
 # FOX: Form to APEX
 
+**Try linked drafts (0.86.0):** In Output, expand **Try the sample records**.
+After a clean test setup, choose a sample parent and open its related view.
+For eligible rate workspaces, create a draft and try the supplied catalog
+choices. For supported record drafts, check the copied parent key and the
+existing edit restrictions. No user drafts or saved results are preloaded.
+
 **Check for setup conflicts (0.85.0):** In Output, expand **Check for setup
 conflicts** and download the read-only SQL file. It is also included in new
 setup ZIPs when the generated table inventory is complete. Run it as the

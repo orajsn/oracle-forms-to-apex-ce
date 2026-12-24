@@ -188,6 +188,29 @@ def test_reference_lookup_reopens_with_matching_setup_and_catalog(client, monkey
         assert b'SOME_DIRECTORY' not in setup.read('sample-data.sql')
 
 
+@pytest.mark.parametrize('kind', ['draft', 'rate'])
+def test_workspace_starters_in_both_downloads_and_reopen(client, monkeypatch, kind):
+    from test_workspace_examples import draft_source, rate_source
+    from test_xml_mapping_web import publish_prepared_fixture
+    monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+    publish_prepared_fixture(client, rate_source() if kind == 'rate' else draft_source())
+    c, root, _, _, run = finish(client, [])
+    guide, = run['workspace_examples']
+    assert guide['kind'] == kind and 'tables' not in guide
+    assert guide['catalog_count'] == (3 if kind == 'rate' else 0)
+    endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
+    assert c.post(endpoint, json=dict(package_sha256=run['package_sha256'], create_build_app=True)).status_code == 202
+    assert sql.process(connection(root), root, built)
+    assert c.get(endpoint.removesuffix('/apex-sql')).json()['workspace_examples'] == [guide]
+    with ZipFile(BytesIO(c.get(run['download_url']).content)) as archive:
+        samples = archive.read(sql.SAMPLE)
+        assert b'Try a parent-linked workflow' in archive.read('fox-package/README.md')
+    with ZipFile(BytesIO(c.get(endpoint + '/bundle.zip').content)) as setup:
+        assert setup.read('sample-data.sql') == samples
+        assert f"Page {guide['parent_page']}: open related records" in setup.read('README.txt').decode()
+        assert b'Try A for two matches' not in setup.read('README.txt')
+
+
 def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'
