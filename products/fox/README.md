@@ -1,5 +1,11 @@
 # FOX: Form to APEX
 
+**Test workspace binding (0.88.1):** The FOX SQL builder requires the
+connection user, active schema, parsing schema and workspace to share a
+name. It passes both workspace and schema to SQLcl and checks ownership
+before exporting. This does not create a workspace or authorize an import.
+If preparation stops, reconcile the build before requesting another one.
+
 **From search to edit (0.88.0):** After installing the test schema and sample
 rows, run a supported search with **A**. Choose **Open matching parents**,
 then **Open details** on a saved row. Edit an amount or a line of text, save

@@ -1,10 +1,10 @@
 {
-  "version": "0.88.0",
+  "version": "0.88.1",
   "released_on": "2026-12-24",
-  "title": "Go from search results to saved details",
+  "title": "Keep APEX builds in the selected test schema",
   "changes": [
-    "Eligible searches now open matching synthetic parents. Choose one row, edit its details and return to the matches.",
-    "FOX Output and both download guides show the route and the generated page numbers."
+    "SQL builds explicitly select the parsing schema instead of relying on the application template.",
+    "A different active schema, missing workspace mapping or unexpected app owner stops the operation."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

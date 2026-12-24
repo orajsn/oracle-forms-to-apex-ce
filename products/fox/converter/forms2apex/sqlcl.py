@@ -23,6 +23,37 @@ def _target_guard(workspace: str) -> str:
             f"or user <> '{workspace}' then raise_application_error(-20081,'FOX target identity mismatch'); end if; end;\n/")
 
 
+def _import_target_guard(workspace: str, *, app_id=None, alias=None) -> str:
+    """FOX connects as the parsing schema and uses a same-named workspace.
+
+    Verify that mapping inside each SQLcl connection, not just in an earlier
+    probe. For capture, stop before the export command on a wrong owner.
+    """
+    if not re.fullmatch(r'[A-Z][A-Z0-9_]{1,29}', workspace):
+        raise ValueError('Unsafe workspace binding')
+    check_app = ''
+    if app_id is not None or alias is not None:
+        if (type(app_id) is not int or app_id <= 0 or not isinstance(alias, str)
+                or not re.fullmatch('[A-Z][A-Z0-9_]{0,254}', alias)):
+            raise ValueError('Unsafe application binding')
+        check_app = (f"select count(*) into n from apex_applications where workspace='{workspace}' "
+                     f"and owner='{workspace}' and application_id={app_id} and upper(alias)='{alias}'; "
+                     "if n<>1 then raise_application_error(-20084,'FOX application owner mismatch'); end if; ")
+    return (_target_guard(workspace) + "\nbegin if sys_context('USERENV','CURRENT_SCHEMA') "
+            f"<> '{workspace}' then raise_application_error(-20083,'FOX parsing schema mismatch'); end if; "
+            "declare n number; begin select count(*) into n from apex_workspace_schemas "
+            f"where workspace_name='{workspace}' and schema='{workspace}'; "
+            "if n<>1 then raise_application_error(-20083,'FOX workspace mapping mismatch'); end if; "
+            + check_app + "end; end;\n/")
+
+
+def _create_only_guard(workspace, app_id, alias):
+    # Recheck inside the import connection, not just the earlier ID search.
+    return ("declare n number; begin select count(*) into n from apex_applications "
+            f"where application_id={app_id} or (workspace='{workspace}' and upper(alias)='{alias}'); "
+            "if n<>0 then raise_application_error(-20082,'FOX reserved application already exists'); end if; end;\n/")
+
+
 def _sqlcl_input_path(path: Path) -> str:
     value = path.resolve().as_posix()
     if '"' in value or "\n" in value or "\r" in value:
@@ -95,7 +126,7 @@ def import_apexlang(
             sqlcl_path,
             ["-S", "-L", "-name", connection_name],
             [
-                _target_guard(workspace),
+                _import_target_guard(workspace),
                 "select 'F2A_ALIAS_COUNT=' || count(*) from apex_applications "
                 f"where workspace = '{workspace}' and upper(alias) = '{alias}';",
                 "select 'F2A_USED_ID=' || application_id from apex_applications "
@@ -106,8 +137,7 @@ def import_apexlang(
         pre_output = precheck.stdout + "\n" + precheck.stderr
         if precheck.returncode != 0:
             raise RuntimeError(f"APEX pre-import check failed: {pre_output[-2000:]}")
-        alias_match = re.search(r"F2A_ALIAS_COUNT=(\d+)", pre_output)
-        if not alias_match or int(alias_match.group(1)) != 0:
+        if not _one_marker(pre_output, 'F2A_ALIAS_COUNT', '0'):
             raise RuntimeError(f"application alias already exists or could not be proven absent: {alias}")
         used = {int(value) for value in re.findall(r"F2A_USED_ID=(\d+)", pre_output)}
         app_id = next((value for value in candidates if value not in used), None)
@@ -118,9 +148,11 @@ def import_apexlang(
             sqlcl_path,
             ["-S", "-L", "-name", connection_name],
             [
-                _target_guard(workspace),
-                f'apex import -input "{input_path}" -workspace {workspace} -id {app_id} '
-                f'-alias {alias} -name "Forms2APEX {job_id}"'
+                _import_target_guard(workspace),
+                _create_only_guard(workspace, app_id, alias),
+                f'apex import -input "{input_path}" -schema {workspace} -workspace {workspace} -id {app_id} '
+                f'-alias {alias} -name "Forms2APEX {job_id}"',
+                _import_target_guard(workspace, app_id=app_id, alias=alias),
             ],
             draft_path.parent,
             timeout=1200,
@@ -245,9 +277,9 @@ def _capture_compiled_metadata(sqlcl_path, connection_name, workspace, app_id, a
     are treated as equivalence. Exact export mismatches require an operator.
     """
     capture = Path(tempfile.mkdtemp(prefix='.import-capture-', dir=root))
-    identity = (f"workspace='{workspace}' and application_id={app_id} and upper(alias)='{alias}'")
+    identity = (f"workspace='{workspace}' and owner='{workspace}' and application_id={app_id} and upper(alias)='{alias}'")
     result = _run_script(sqlcl_path, ['-S', '-L', '-name', connection_name], [
-        _target_guard(workspace),
+        _import_target_guard(workspace, app_id=app_id, alias=alias),
         f"select 'F2A_CAPTURE_IDENTITY='||count(*) from apex_applications where {identity};",
         f"select 'F2A_CAPTURE_ALIAS='||count(*) from apex_applications where workspace='{workspace}' and upper(alias)='{alias}';",
         f'apex export -applicationid {app_id} -exptype APEXLANG',
@@ -317,7 +349,7 @@ def import_apexlang_durable(
             raise RuntimeError('Import input differs from the validated artifact')
         candidates = _candidate_application_ids(job_id)
         precheck = _run_script(sqlcl_path, ['-S', '-L', '-name', connection_name], [
-            _target_guard(workspace),
+            _import_target_guard(workspace),
             f"select 'F2A_ALIAS_COUNT='||count(*) from apex_applications where workspace='{workspace}' and upper(alias)='{alias}';",
             "select 'F2A_USED_ID='||application_id from apex_applications where application_id in (" + ','.join(map(str, candidates)) + ');',
         ], draft_path.parent)
@@ -341,11 +373,9 @@ def import_apexlang_durable(
         })
         if pre_write_check is not None:pre_write_check()
         result = _run_script(sqlcl_path, ['-S', '-L', '-name', connection_name], [
-            _target_guard(workspace),
-            "declare n number; begin select count(*) into n from apex_applications "
-            f"where application_id={app_id} or (workspace='{workspace}' and upper(alias)='{alias}'); "
-            "if n<>0 then raise_application_error(-20082,'FOX reserved application already exists'); end if; end;\n/",
-            f'apex import -input "{input_path}" -workspace {workspace} -id {app_id} '
+            _import_target_guard(workspace),
+            _create_only_guard(workspace, app_id, alias),
+            f'apex import -input "{input_path}" -schema {workspace} -workspace {workspace} -id {app_id} '
             f'-alias {alias} -name "{resolved_name}"',
         ], draft_path.parent, timeout=1200)
         output = result.stdout + '\n' + result.stderr

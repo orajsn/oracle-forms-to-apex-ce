@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.88.1] - 2026-12-24
+
+### [fix] Bind APEX imports to the selected parsing schema
+
+Impact: An application template can name a different schema from the
+intended test workspace. Selecting only the workspace left that default
+in effect unless overridden by the environment.
+Change: Explicitly set both SQLcl overrides, check the active schema and
+workspace mapping in the import connection, recheck ID and alias, and
+verify parsing ownership before accepting the result or capturing metadata.
+Delivery: Source only. No change to the hosted target or existing apps.
+Verification: Mocked SQLcl commands and recovery cases, offline SQLcl help
+and real two-module FOX browser preparation through APEXlang download.
+Remaining: A new installation, conventional SQL export and clean reimport
+require an authorized workspace and separate runtime evidence.
+
 ## [0.88.0] - 2026-12-24
 
 ### [feature] Open matching saved parents and edit their details from search

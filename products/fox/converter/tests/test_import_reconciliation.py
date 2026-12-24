@@ -99,7 +99,7 @@ def test_display_title_is_bound_without_changing_reserved_identity(case, name):
     command = next(line for script in case.scripts for line in script.splitlines()
                    if line.startswith('apex import '))
     assert command.endswith(f'-name "{resolved}"')
-    assert f'-workspace {WORKSPACE} -id {sqlcl._candidate_application_ids(JOB)[1]} -alias {ALIAS} ' in command
+    assert f'-schema {WORKSPACE} -workspace {WORKSPACE} -id {sqlcl._candidate_application_ids(JOB)[1]} -alias {ALIAS} ' in command
     if name is None:
         assert 'application_name' not in intent
     else:
@@ -354,3 +354,129 @@ def test_expired_preflight_after_wait_never_reaches_import(case,fail_at):
     assert case.calls==['precheck']
     assert case.intent.exists() is (fail_at==2)
     assert not case.receipt.exists()
+
+
+@pytest.fixture
+def isolated_case(case, monkeypatch):
+    monkeypatch.setitem(globals(), 'WORKSPACE', 'FOX_QA_ISOLATED')
+    deployments = case.draft / 'deployments'
+    deployments.mkdir()
+    (deployments / 'default.json').write_text(json.dumps({
+        'workspace': {'name': 'FOX_TEMPLATE_DEFAULT'},
+        'app': {'databaseSession': {'parsingSchema': 'FOX_TEMPLATE_DEFAULT'}},
+    }), encoding='utf-8')
+    case.binding['draft_sha256'] = tree_digest(case.draft)
+    return case
+
+
+def assert_workspace_mapping_guard(commands):
+    guard = commands[0]
+    assert "sys_context('USERENV','CURRENT_SCHEMA')" in guard
+    assert f"<> '{WORKSPACE}'" in guard
+    assert 'from apex_workspace_schemas' in guard
+    assert f"workspace_name='{WORKSPACE}' and schema='{WORKSPACE}'" in guard
+    assert "if n<>1 then raise_application_error(-20083,'FOX workspace mapping mismatch')" in guard
+
+
+def import_for_mode(case, mode):
+    if mode == 'durable':
+        return invoke(case)
+    return sqlcl.import_apexlang(
+        Path('/sql'), 'FOX_QA_CONNECTION', WORKSPACE, JOB, case.draft,
+        case.root / 'legacy-import.log')
+
+
+@pytest.mark.parametrize('mode', ['durable', 'legacy'])
+def test_explicit_schema_overrides_different_template_default(isolated_case, monkeypatch, mode):
+    case = isolated_case
+    template_path = case.draft / 'deployments' / 'default.json'
+    original_template = template_path.read_bytes()
+    template = json.loads(original_template)
+    template_default = template['app']['databaseSession']['parsingSchema']
+    assert template['workspace']['name'] == template_default != WORKSPACE
+    selected_schemas = []
+
+    def run(path, args, commands, cwd, **kwargs):
+        assert_workspace_mapping_guard(commands)
+        command = next((line for line in commands if line.startswith('apex import ')), None)
+        if command is not None:
+            flags = command.split()
+            selected_schema = (flags[flags.index('-schema') + 1]
+                               if '-schema' in flags else template_default)
+            selected_schemas.append(selected_schema)
+            assert selected_schema == WORKSPACE != template_default
+            assert f'-schema {WORKSPACE} -workspace {WORKSPACE} -id ' in command
+            assert command.count('-schema ') == command.count('-workspace ') == 1
+            if mode == 'legacy':
+                case.scripts.append('\n'.join(commands))
+                case.calls.append('import')
+                return subprocess.CompletedProcess([], 0, 'Import successful', '')
+        return case.run(path, args, commands, cwd, **kwargs)
+
+    # Offline validation has no target connection and needs no mapping guard.
+    def route(path, args, commands, cwd, **kwargs):
+        if commands[0].startswith('apex validate '):
+            return case.run(path, args, commands, cwd, **kwargs)
+        return run(path, args, commands, cwd, **kwargs)
+
+    monkeypatch.setattr(sqlcl, '_run_script', route)
+    result = import_for_mode(case, mode)
+    assert selected_schemas == [WORKSPACE]
+    assert template_path.read_bytes() == original_template
+    assert result['workspace'] == WORKSPACE
+    assert case.calls == (['precheck', 'import', 'capture', 'validate']
+                          if mode == 'durable' else ['precheck', 'import'])
+
+
+def test_capture_checks_parsing_owner_before_and_after_export(isolated_case):
+    case = isolated_case
+    invoke(case)
+    case.calls.clear()
+    recovered = invoke(case, reconcile=True)
+    captures = [script for script in case.scripts if 'apex export ' in script]
+    assert len(captures) == 2
+    for script in captures:
+        commands = script.splitlines()
+        before = next(line for line in commands if "select 'F2A_CAPTURE_IDENTITY='" in line)
+        after = next(line for line in commands if "select 'F2A_CAPTURE_IDENTITY_AFTER='" in line)
+        for query in (before, after):
+            assert f"workspace='{WORKSPACE}' and owner='{WORKSPACE}'" in query
+            assert f"application_id={recovered['application_id']}" in query
+            assert f"upper(alias)='{ALIAS}'" in query
+        export_index = next(i for i, line in enumerate(commands) if line.startswith('apex export '))
+        assert commands.index(before) < export_index < commands.index(after)
+        assert 'FOX application owner mismatch' in '\n'.join(commands[:export_index])
+    assert case.calls == ['capture', 'validate']
+    assert recovered['target_writes'] is False
+
+
+@pytest.mark.parametrize('mode', ['durable', 'legacy'])
+@pytest.mark.parametrize('phase', ['precheck', 'import'])
+def test_failed_workspace_mapping_stops_before_import_execution(isolated_case, monkeypatch, mode, phase):
+    case = isolated_case
+    failed_calls = []
+
+    def fail_mapping(path, args, commands, cwd, **kwargs):
+        assert_workspace_mapping_guard(commands)
+        has_import = any(line.startswith('apex import ') for line in commands)
+        if has_import == (phase == 'import'):
+            failed_calls.append('import_guard' if has_import else 'precheck_guard')
+            # Model SQLcl's stop-on-SQL-error result, not Oracle execution proof.
+            return subprocess.CompletedProcess([], 1, '', 'ORA-20083: FOX workspace mapping mismatch')
+        return case.run(path, args, commands, cwd, **kwargs)
+
+    monkeypatch.setattr(sqlcl, '_run_script', fail_mapping)
+    with pytest.raises(RuntimeError):
+        import_for_mode(case, mode)
+    assert failed_calls == [('import_guard' if phase == 'import' else 'precheck_guard')]
+    assert case.calls == (['precheck'] if phase == 'import' else [])
+    assert not case.receipt.exists()
+    assert case.intent.exists() is (mode == 'durable' and phase == 'import')
+    if case.intent.exists():
+        original = case.intent.read_bytes()
+        no_calls(monkeypatch)
+        with pytest.raises(RuntimeError, match='automatic replay'):
+            invoke(case)
+        with pytest.raises(RuntimeError, match='operator reconciliation'):
+            invoke(case, reconcile=True)
+        assert case.intent.read_bytes() == original
