@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.85.0] - 2026-12-24
+
+### [feature] Check generated names before setup and isolate repeated projects
+
+Impact: Projects using the same source no longer share synthetic query tables.
+Download a read-only conflict check before SQL preparation or with the setup ZIP.
+Change: Scope query inputs, guard tables and collections to the project. Include
+the verified table count, schema identity and conflict report for new supported
+packages. Preserve old packages without inventing a new check.
+Delivery: Source release only. No database or hosted site changes.
+Verification: Real-source two-project inventory, SQLcl offline validation,
+simulated Oracle dictionary cases, isolated SQLite queries and authenticated
+test API with a simulated SQL builder. Browser checks used fixture data.
+Remaining: Actual Oracle dictionary execution, schema creation, application
+import and clean reimport require a separately approved test environment.
+
 ## [0.84.0] - 2026-12-24
 
 ### [improvement] Add a second FMB without starting another project

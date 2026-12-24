@@ -1,10 +1,10 @@
 {
-  "version": "0.84.0",
+  "version": "0.85.0",
   "released_on": "2026-12-24",
-  "title": "Add another FMB to the same APEX project",
+  "title": "Check for setup conflicts before installing",
   "changes": [
-    "Choose Add another FMB from Review and generate. Review the combined files before generating one APEX application.",
-    "FOX continues checking longer builds at a slower pace after one minute. Status checks never resubmit a conversion."
+    "New projects with identical Forms inputs now have separate synthetic query tables and session collections.",
+    "Download a read-only name check from Output or the setup ZIP. Run it as the test schema owner before creating tables."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

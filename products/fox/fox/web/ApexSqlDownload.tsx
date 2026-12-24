@@ -147,7 +147,7 @@ function BoundExport({run,zip,disabled,initial,storageKey}:BoundProps){
      <a className="fw-secondary" href={endpoint+'/bundle.zip'} download>Download setup ZIP</a>
     </div>
     <p>First install? Unzip the setup ZIP for the application, schema{state.sample?', synthetic sample data':''}, instructions and remaining work.</p>
-    <p>Start with an empty test schema. Run the schema script{state.sample?' and then the sample data script':''}. In App Builder → Import, choose <strong>f{state.app_id}.sql</strong> and a new application ID.</p>
+    <p>Start with an empty test schema. {run.setup_table_count&&<>Run <strong>check-setup.sql</strong> first. Stop on conflicts. </>}Run the schema script{state.sample?' and then the sample data script':''}. In App Builder → Import, choose <strong>f{state.app_id}.sql</strong> and a new application ID.</p>
     {!state.sample&&<p>No sample data was generated for this run.</p>}
     <div className="fw-actions"><a className="fw-secondary" href={endpoint+'/supporting-schema.sql'} download>1. Download schema SQL</a>
     {state.sample&&<a className="fw-secondary" href={endpoint+'/sample-data.sql'} download>2. Download sample data SQL</a>}</div>

@@ -26,6 +26,7 @@ from .forms_parent_totals import parent_totals
 from .forms_selected_details import selected_details
 from .forms_saved_amount import attach_amount_editors, MEMBER as AMOUNT_MEMBER
 from . import forms_saved_text
+from . import forms_setup_check
 from .forms_plan_delivery import pack_large_plans
 from . import forms_query_choices
 from . import forms_query_references
@@ -223,7 +224,7 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 47,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 48,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -240,7 +241,7 @@ def mapping_catalog():
                                 "forms_query_references.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
-                                "forms_saved_text.py", "forms_plan_delivery.py", "forms_project_switcher.py",
+                                "forms_saved_text.py", "forms_plan_delivery.py", "forms_project_switcher.py", "forms_setup_check.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
                                 "forms_item_entry_workflow.py", "forms_gap_requirements.py",
                                 "forms_bag_entry_wiring.py", "forms_note_entry_wiring.py")}
@@ -1755,6 +1756,7 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             b'\n## Supporting inputs\n\nsupporting-inputs.json lists the accompanying source files, their hashes '
             b'and declaration changes compared with the Forms XML alone. The supporting-inputs directory '
             b'preserves their original bytes as text evidence. No supporting script is installed or executed.\n')
+    forms_setup_check.attach(files, metadata)
     files["fox-package/metadata.json"] = _bytes(metadata)
     pack_large_plans(files, max_bytes=MAX_ZIP, reserve=len(_bytes(metadata['apex_members'])) + 2048)
     _attach_interface_inventory(files, metadata, interface_register)

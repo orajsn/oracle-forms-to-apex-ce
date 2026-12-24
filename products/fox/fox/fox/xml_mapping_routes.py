@@ -141,13 +141,19 @@ def attach_xml_mapping_routes(app, *, root, db, project, fresh=False):
             current_hash, current_sid = selected(c, pid)
             return jobs.public_run(c, root, run, current_hash, current_sid)
 
-    def verified_download(pid, rid, request, *, interface_csv=False):
+    def verified_download(pid, rid, request, *, interface_csv=False, setup_check=False):
         project(request, pid)
         with db() as c:
             c.execute('BEGIN')
             run = get_run(c, pid, rid)
             try:
-                payload, _ = jobs.checked_output(c, root, run, interface_csv=interface_csv)
+                payload, summary = jobs.checked_output(c, root, run, interface_csv=interface_csv)
+                if setup_check:
+                    if not summary.get('setup_table_count'):
+                        raise HTTPException(404, 'This saved run has no setup check.')
+                    from .forms_setup_check import CHECK
+                    from .prototype_export_only import _members
+                    payload = _members(payload)[CHECK]
             except (ValueError, OSError, KeyError, TypeError, RuntimeError):
                 raise HTTPException(409, 'Source-bound mapping package or compiler proof is unavailable or changed. Download is blocked.') from None
         if payload is None:
@@ -221,6 +227,13 @@ def attach_xml_mapping_routes(app, *, root, db, project, fresh=False):
         return Response(verified_download(pid, rid, request), media_type='application/zip', headers={
             'Content-Disposition': f'attachment; filename="{rid}-APEXlang.zip"',
             'X-FOX-Runtime-Verified': 'false', 'X-FOX-Business-Acceptance': 'not-asserted'})
+
+    @app.get('/api/projects/{pid}/xml-mapping/runs/{rid}/check-setup.sql')
+    def mapping_check(pid: str, rid: str, request: Request):
+        raw = verified_download(pid, rid, request, setup_check=True)
+        return Response(raw, media_type='application/octet-stream', headers={
+            'Content-Disposition': f'attachment; filename="{rid}-check-setup.sql"',
+            'X-Content-Type-Options': 'nosniff', 'X-FOX-SHA256': jobs.sha(raw)})
 
     @app.get('/api/projects/{pid}/xml-mapping/runs/{rid}/interfaces.csv')
     def mapping_interfaces(pid: str, rid: str, request: Request):

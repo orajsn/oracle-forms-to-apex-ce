@@ -298,7 +298,7 @@ def test_setup_bundle_matches_saved_run_and_is_readonly(client, monkeypatch, sam
     assert response.headers['x-fox-sha256'] == sql.jobs.sha(response.content)
     assert c.get(url+'/bundle.zip').content == response.content
     with ZipFile(BytesIO(response.content)) as archive:
-        expected = {'f123.sql', 'supporting-schema.sql', 'README.txt', 'remediation.txt', 'manifest.json'}
+        expected = {'f123.sql', 'supporting-schema.sql', 'README.txt', 'remediation.txt', 'manifest.json', 'check-setup.sql'}
         if sample:
             expected.add('sample-data.sql')
         assert set(archive.namelist()) == expected
@@ -318,6 +318,8 @@ def test_setup_bundle_matches_saved_run_and_is_readonly(client, monkeypatch, sam
                 assert archive.read('sample-data.sql') == package.read(sql.SAMPLE)
                 assert archive.read('sample-data.sql') == c.get(url+'/sample-data.sql').content
         readme = archive.read('README.txt').decode()
+        assert readme.index('check-setup.sql') < readme.index('supporting-schema.sql')
+        assert archive.read('check-setup.sql') == c.get(run['download_url'].removesuffix('download')+'check-setup.sql').content
         assert run['id'] in readme and '123' in readme and '26.1.6' in readme
         assert 'clean' in readme.lower() and 'new' in readme.lower()
         assert readme.index('supporting-schema.sql') < readme.index('f123.sql')

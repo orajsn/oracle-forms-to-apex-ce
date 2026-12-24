@@ -502,6 +502,22 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.getByText('Synthetic saved run').waitFor();
  assert.equal(await page.getByText('Other APEX project output will appear here').count(),0);
  // Saved generated actions are guidance, not evidence of runtime or business acceptance.
+ assert.equal(await page.getByText(/Check for setup conflicts/).count(),0);
+ await page.evaluate(()=>{window.f.runs[0].setup_table_count=54;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Check for setup conflicts (54 tables)').click();
+ const check=page.getByRole('link',{name:'Download setup check'});
+ assert.equal(await check.getAttribute('href'),`/api/projects/${pid}/xml-mapping/runs/${rid}/check-setup.sql`);
+ await page.getByText(/The check covers names only/).waitFor();
+ for(const invalidCount of [0,257,1.1,'54']){
+  await page.evaluate(n=>{window.f.runs[0].setup_table_count=n;},invalidCount);
+  await page.getByRole('button',{name:'Refresh mapping status'}).click();
+  await page.getByRole('alert').waitFor();
+  assert.equal(await check.count(),0);
+ }
+ await page.evaluate(()=>{delete window.f.runs[0].setup_table_count;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Synthetic saved run').waitFor();
  assert.equal(await page.getByRole('region',{name:'Project forms'}).count(),0);
  await page.evaluate(()=>{window.f.runs[0].project_forms=[{label:'Orders',page:1},{label:'Shipments',page:5}];});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();

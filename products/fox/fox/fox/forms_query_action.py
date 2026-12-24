@@ -185,7 +185,9 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
                             for c in snapshot['review_columns']),'VIRTUAL_TARGET')
         page = next((p for p in range(9200,9300) if p not in occupied),None)
         require(page is not None,'PAGE_CAPACITY')
-        suffix = _sha(_canonical([op,proof['schema_sha256']]))[:20].upper()
+        # The operation identifies source semantics; the native report table
+        # also binds the project. Never reuse scratch tables across projects.
+        suffix = _sha(_canonical([group['synthetic_table'], op, proof['schema_sha256']]))[:20].upper()
         collection = 'FOX_JOIN_' + suffix
         inputs, refs, ddl = _inputs(proof,suffix)
         guard_table = 'FOX_QG_' + suffix

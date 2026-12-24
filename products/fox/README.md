@@ -1,5 +1,17 @@
 # FOX: Form to APEX
 
+**Check for setup conflicts (0.85.0):** In Output, expand **Check for setup
+conflicts** and download the read-only SQL file. It is also included in new
+setup ZIPs when the generated table inventory is complete. Run it as the
+owner of the intended empty test schema. Confirm the schema name and stop
+on an error, a STOP result or any conflict. This checks generated names
+only. It does not confirm privileges, available space or APEX compatibility.
+FOX never connects to your target for this check.
+
+New projects use separate synthetic query tables even when they contain the
+same Forms files. Generating again within the same project can reuse names:
+do not install over existing objects. Older downloads are unchanged.
+
 **Add another FMB (0.84.0):** In a project with hosted Forms preparation,
 upload one FMB, choose **Prepare FMB**, then **Next**. In **Review and
 generate**, choose **Add another FMB** and repeat for the next module.

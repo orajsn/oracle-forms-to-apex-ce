@@ -11,6 +11,7 @@ from zipfile import ZipFile
 from io import BytesIO
 
 from . import xml_mapping_job as jobs, source_history
+from . import forms_setup_check
 from .forms_generated_actions import walkthrough
 from .forms_query_choices import instructions as choice_instructions
 from .forms_query_references import instructions as reference_instructions
@@ -193,6 +194,7 @@ def _setup_notes(proof, summary, filename):
         'This is the export origin, not a guarantee for another version or environment.',
         'This archive is for manual setup. Unzip it first. Keep the files from this run together.',
         '',
+        *forms_setup_check.instructions(summary.get('setup_table_count')),
         '1. Review supporting-schema.sql. Run it once in an empty test parsing schema.',
         '   Stop on any error or existing object. Do not replay setup on a partial installation.',
     ]
@@ -250,6 +252,10 @@ def setup_bundle(run, package, summary, raw, proof):
     require(proof['sample'] is (SAMPLE in source))
     filename = f"f{proof['app_id']}.sql"
     files = {filename: raw, 'supporting-schema.sql': source[SCHEMA]}
+    count = forms_setup_check.verified(source, json.loads(source['fox-package/metadata.json']))
+    require(summary.get('setup_table_count') == count)
+    if count is not None:
+        files['check-setup.sql'] = source[forms_setup_check.CHECK]
     if proof['sample']:
         files['sample-data.sql'] = source[SAMPLE]
     require(all(data.strip() and b'\0' not in data for data in files.values()))

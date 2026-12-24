@@ -171,6 +171,12 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
   {runs.length>0&&<h3>Conversion history</h3>}{outputOnly&&overview&&!loading&&runs.length===0&&<p>No output yet. Open Review and generate to start a prototype.</p>}
   {runs.map(run=>{const url=safeDownload(run,projectId,source.source_hash,source.selected_source_set_id);return <article className="xml-mapping-run" key={run.id}><div className="fw-detail-heading"><strong>{mappingLabel(run.state)}</strong><span className="fw-badge fw-neutral">{run.current_source?'Current source':'Earlier source'}</span></div>{run.message!=='APEXlang generated and format validated. Remaining conversion gaps are explained; runtime and business acceptance are pending.'&&<p>{run.message}</p>}
   {url&&run.apex_sql&&<ApexSqlDownload key={run.id} run={run} zip={url} disabled={busy||posting||unknown||loading||Boolean(active)}/>}
+  {url&&run.setup_table_count&&<details className="fw-preparation-help">
+   <summary>Check for setup conflicts ({run.setup_table_count} {run.setup_table_count===1?'table':'tables'})</summary>
+   <p>Run this read-only check as the owner of your empty test schema before creating tables. Confirm the schema name. If it differs, the check fails or a name already exists, stop and ask your database owner.</p>
+   <a className="fw-secondary" href={url.replace(/download$/,'check-setup.sql')} download>Download setup check</a>
+   <p className="fw-small">FOX does not connect to your target. The check covers names only, not privileges or APEX compatibility.</p>
+  </details>}
   {run.project_forms&&<section aria-label="Project forms" className="fw-notice" style={{overflowWrap:'anywhere'}}>
    <strong>{run.project_forms.length} forms in one APEX application</strong>
    <p>Use Project forms on each starting page to switch modules. Save your changes first.</p>
