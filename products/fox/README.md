@@ -1,5 +1,16 @@
 # FOX: Form to APEX
 
+**Add another FMB (0.84.0):** In a project with hosted Forms preparation,
+upload one FMB, choose **Prepare FMB**, then **Next**. In **Review and
+generate**, choose **Add another FMB** and repeat for the next module.
+Review the complete list, confirm once and choose **Generate APEX package**.
+Different filenames stay together. Replacing a same-named file creates a new
+source version and preserves earlier results.
+
+Longer builds keep checking the same run at a slower pace after a minute.
+If automatic checks stop, use **Refresh mapping status**, not a second
+generation request. SQL preparation is separate from APEXlang download.
+
 **Look up a code (0.83.0):** In **Run query**, leave other filters on
 **All**. Enter A, select **Example one** in a **Look up** field and execute
 the query. Expect two rows. Select **Example two** for none, then change

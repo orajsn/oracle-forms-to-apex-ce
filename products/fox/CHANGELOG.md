@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.84.0] - 2026-12-24
+
+### [improvement] Add a second FMB without starting another project
+
+Impact: From review, choose Add another FMB. Review both modules and
+generate one application. Earlier source versions stay accessible.
+Change: Return to upload without submitting anything, clear the previous
+confirmation and keep the existing source selection. Check long-running
+builds less frequently after the first minute, with a bounded stop.
+Delivery: Source release only. The hosted site is unchanged.
+Verification: Isolated authenticated Chromium on JSN, two real FMB uploads,
+Oracle Forms extraction, a single generation request, SQLcl offline validation
+and identical APEXlang downloads before and after reopening. Desktop and
+mobile tests also cover unknown responses, pending requests and version locks.
+Remaining: No live database import, SQL build or business acceptance.
+
 ## [0.83.0] - 2026-12-24
 
 ### [feature] Look up a code from a synthetic reference table

@@ -1,10 +1,10 @@
 {
-  "version": "0.83.0",
+  "version": "0.84.0",
   "released_on": "2026-12-24",
-  "title": "Look up a code before running a search",
+  "title": "Add another FMB to the same APEX project",
   "changes": [
-    "For supported single-code Forms lookups, select an example label to filter a search. Choices come from a separate synthetic reference table.",
-    "The search checks that the selected code still exists before replacing your results. This does not grant access to the original tables or edit events."
+    "Choose Add another FMB from Review and generate. Review the combined files before generating one APEX application.",
+    "FOX continues checking longer builds at a slower pace after one minute. Status checks never resubmit a conversion."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

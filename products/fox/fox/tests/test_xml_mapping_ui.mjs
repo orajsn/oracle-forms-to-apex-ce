@@ -3,6 +3,81 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import {c
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),modules=process.env.FOX_TEST_NODE_MODULES,browserModules=process.env.FOX_TEST_BROWSER_MODULES;
 const consent='I agree to process these files on the FOX server and generate a partial APEX package using synthetic data.';
 const pid='a'.repeat(32),hash='b'.repeat(64),sid='ss-'+'c'.repeat(32),rid='fox-'+'d'.repeat(20);
+test('guided review adds another FMB by navigation only and resets consent',{timeout:90000},async()=>{
+ assert.ok(modules&&browserModules);
+ const {build}=createRequire(path.join(modules,'../package.json'))('esbuild');
+ const {chromium}=createRequire(path.join(browserModules,'../package.json'))('playwright');
+ const entry=`import React from 'react';import {createRoot} from 'react-dom/client';import Workbench from './web/ProjectWorkbench';import './web/style.css';import './web/xmlMapping.css';const root=createRoot(document.getElementById('root'));const source={project_id:'${pid}',source_hash:'${hash}',selected_source_set_id:'${sid}'};window.showWorkbench=(flags={})=>root.render(<Workbench exportOnly project={{id:'${pid}',name:'Synthetic two-form project',customer:'Synthetic'}} source={source} plan={null} runs={[]} versions={[{id:'${sid}',label:'Synthetic original',source_hash:'${hash}',file_count:1}]} capabilities={{upload:{enabled:true},select_version:{enabled:true}}} processingNotice="Synthetic" onUpload={async()=>{throw Error('Unexpected source upload');}} onSelectVersion={async()=>{throw Error('Unexpected version selection');}} onRefresh={async()=>({status:'confirmed'})} {...flags}/>);`;
+ const built=await build({absWorkingDir:root,stdin:{contents:entry,resolveDir:root,loader:'tsx'},bundle:true,write:false,outfile:'fixture.js',nodePaths:[modules],format:'iife'});
+ const js=built.outputFiles.find(f=>f.path.endsWith('.js')).text,css=built.outputFiles.find(f=>f.path.endsWith('.css')).text;
+ const output=process.env.FOX_UI_ARTIFACT_DIR;assert.ok(output);await mkdir(output,{recursive:true});
+ const browser=await chromium.launch({...(process.platform==='win32'?{channel:'msedge'}:{}),headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:1200,height:900}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://localhost');await page.clock.install();
+  await page.addStyleTag({content:css});await page.addScriptTag({content:js});
+  await page.evaluate(({pid,hash,sid})=>{
+   window.calls=[];
+   window.fetch=async(input,init={})=>{
+    const url=new URL(String(input),location.href),method=init.method||'GET';
+    window.calls.push({path:url.pathname,method});
+    if(method!=='GET')throw Error('Navigation must not submit processing');
+    let body;
+    if(url.pathname===`/api/projects/${pid}/native-preparations`)body={enabled:true,formats:['.fmb'],max_file_bytes:20971520,jobs:[],model_processing_started:false};
+    else if(url.pathname===`/api/projects/${pid}/xml-mapping`)body={project_id:pid,source_hash:hash,selected_source_set_id:sid,source_binding:'e'.repeat(64),catalog_sha256:'e'.repeat(64),available:true,reason:null,source_count:1,code_unit_count:1,scope_notice:'Synthetic navigation fixture',runs:[]};
+    else throw Error('Unexpected synthetic route: '+url.pathname);
+    return new Response(JSON.stringify(body),{status:200});
+   };
+   window.showWorkbench();
+  },{pid,hash,sid});
+  const review=page.getByRole('button',{name:'Review selected form',exact:true});
+  const add=page.getByRole('button',{name:'Add another FMB',exact:true});
+  const source=page.getByLabel('Select a saved source version');
+  const terms=page.getByLabel(consent,{exact:true});
+  const start=page.getByRole('button',{name:'Generate APEX package',exact:true});
+  const noPost=async()=>assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.method!=='GET').length),0);
+  await review.click();await page.getByRole('button',{name:'Refresh mapping status',exact:true}).waitFor();
+  await terms.waitFor();
+  assert.equal(await add.count(),1);assert.match(await add.getAttribute('class'),/fw-secondary/);
+  assert.equal(await start.isDisabled(),true);await terms.check();
+  await page.waitForFunction(()=>!document.querySelector('[aria-label="Generate APEX package"]').disabled);
+  for(const width of [1200,390]){
+   await page.setViewportSize({width,height:844});
+   assert.equal(await add.isEnabled(),true);await noPost();
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await page.screenshot({path:path.join(output,'add-another-fmb-review-'+width+'.png'),fullPage:true});
+   await add.click();await page.getByRole('region',{name:'Upload project sources',exact:true}).waitFor();
+   await page.getByLabel('Forms FMB file').waitFor();
+   assert.equal(await source.inputValue(),sid);assert.equal(await page.getByRole('checkbox').count(),0);
+   assert.equal(await page.getByRole('button',{name:'Prepare FMB',exact:true}).isDisabled(),true);
+   await noPost();await review.click();await terms.waitFor();
+   assert.equal(await terms.isChecked(),false);assert.equal(await start.isDisabled(),true);
+   assert.equal(await source.inputValue(),sid);await noPost();
+   await terms.check();
+  }
+  // Prop-level locks must preserve the review and prevent opening upload.
+  for(const flags of [{busy:true},{unknownOutcome:true}]){
+   await page.evaluate(flags=>window.showWorkbench(flags),flags);
+   await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Add another FMB')?.disabled);
+   assert.equal(await add.isDisabled(),true);
+   assert.equal(await page.getByRole('region',{name:'Upload project sources',exact:true}).count(),0);
+   await noPost();
+   await page.evaluate(()=>window.showWorkbench());
+   await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Add another FMB'&&!b.disabled));
+   assert.equal(await add.isEnabled(),true);
+  }
+  // A retained unknown mapping outcome fences file intake even without a host prop.
+  await page.evaluate(({pid,hash,sid})=>{
+   sessionStorage.setItem('fox.xml-mapping.uncertain:'+JSON.stringify([pid,hash,sid]),'123e4567-e89b-42d3-a456-426614174000');
+   window.showWorkbench();
+  },{pid,hash,sid});
+  await page.getByText('Check the mapping request first.',{exact:true}).waitFor();
+  assert.equal(await add.isDisabled(),true);await noPost();
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
 test('SQL recovery reads bound status without replaying an ambiguous preparation',{timeout:90000},async()=>{
  assert.ok(modules&&browserModules);
  const {build}=createRequire(path.join(modules,'../package.json'))('esbuild');
@@ -113,6 +188,35 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.addInitScript(({pid,hash,sid,rid})=>{const sha='e'.repeat(64);window.f={mode:'normal',posts:0,runs:[],getCount:0};window.overview=()=>({project_id:pid,source_hash:hash,selected_source_set_id:sid,source_binding:sha,catalog_sha256:sha,available:true,reason:null,source_count:1,code_unit_count:3,scope_notice:'Synthetic fixture',runs:window.f.runs});window.run=(request_id)=>({id:rid,request_id,project_id:pid,source_hash:hash,selected_source_set_id:sid,state:'GENERATED',message:'Synthetic saved run',created:1,updated:2,conversion_profile:'xml-mapping-v1',format_validated:true,generated_units:2,unsupported_units:1,total_units:3,current_source:true,download_url:`/api/projects/${pid}/xml-mapping/runs/${rid}/download`,package_sha256:sha,runtime_verified:false,business_behavior_accepted:false});window.fetch=async(input,init={})=>{const response=o=>new Response(JSON.stringify(o),{status:200});if(init.method==='POST'){window.f.posts++;const body=JSON.parse(init.body);window.f.request=body.request_id;window.f.lastBody=body;if(window.f.mode==='reject409')return new Response(JSON.stringify({detail:'Another run is active'}),{status:409,headers:{'X-FOX-Admission':'not-admitted'}});if(window.f.mode==='delayedpost')return new Promise(resolve=>{window.f.releasePost=()=>resolve(response(window.run(body.request_id)));});if(window.f.mode==='stallpost')return new Promise(()=>{});if(window.f.mode==='lost'){window.f.runs=[window.run(body.request_id)];throw Error('response lost');}return response(window.run(body.request_id));}window.f.getCount++;if(window.f.mode==='stallget')return new Promise(()=>{});if(window.f.mode==='delayedget')return new Promise(resolve=>{window.f.releaseGet=()=>resolve(response(window.overview()));});if(window.f.mode==='malformed')return response({...window.overview(),runs:[null]});return response(window.overview());};},{pid,hash,sid,rid});await page.reload();await page.addStyleTag({content:css});await page.addScriptTag({content:js});
  await page.evaluate(()=>window.showMapping());await page.getByText('Synthetic fixture').waitFor();const start=page.getByRole('button',{name:'Generate APEX package'});assert.equal(await page.getByRole('region',{name:'Form review'}).count(),0,'legacy response');
  // Current source inventory, capped details, and stale/malformed reports are synthetic.
+ // Large multi-module jobs may take longer than the former one-minute budget.
+ // Continue reading the same run at a slower cadence, then stop without a POST.
+ await page.evaluate(()=>{
+  window.polls=0;window.prePollFetch=window.fetch;
+  window.f.runs=[{...window.run('123e4567-e89b-42d3-a456-426614174000'),state:'PROCESSING',
+   message:'Long build in progress',format_validated:false,generated_units:null,unsupported_units:null,
+   total_units:null,download_url:null,package_sha256:null}];
+  window.fetch=async(url,init={})=>{
+   if(String(url).endsWith('/runs/'+window.f.runs[0]?.id)){
+    if(init.method&&init.method!=='GET')throw Error('Unexpected mutation');
+    window.polls++;
+    return new Response(JSON.stringify(window.f.runs[0]),{status:200});
+   }
+   return window.prePollFetch(url,init);
+  };
+ });
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Long build in progress').waitFor();
+ for(let i=1;i<=40;i++){
+  await page.clock.fastForward(i<=20?3100:9100);
+  await page.waitForFunction(n=>window.polls===n,i,{timeout:2000});
+  if(i===20){await page.clock.fastForward(3100);assert.equal(await page.evaluate(()=>window.polls),20);}
+ }
+ await page.getByText(/Automatic checks have stopped/).waitFor();
+ await page.clock.fastForward(18000);
+ assert.deepEqual(await page.evaluate(()=>[window.polls,window.f.posts]),[40,0]);
+ await page.evaluate(()=>{window.fetch=window.prePollFetch;window.f.runs=[];});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText('Long build in progress').waitFor({state:'hidden'});
  await page.evaluate(({hash})=>{const old=window.overview;window.f.review={source_binding:'e'.repeat(64),source_hash:hash,total:1,modules:[{file:'ORDER.xml',name:'ORDER',kind:'FormModule',blocks:2,items:4,triggers:1,reference_count:2,references:[{kind:'form',name:'DETAIL',status:'not_supplied',block:'ORDERS',item:'OPEN',event:'WHEN-BUTTON-PRESSED'},{kind:'database',name:'ORDERS',status:'review',block:'ORDERS',item:null,event:null}]}]};window.overview=()=>({...old(),...(window.f.review===null?{}:{form_review:window.f.review})});},{hash});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('region',{name:'Form review'}).waitFor();await page.getByText('Related files and where used (2)').click();await page.getByText('No matching source was supplied. Add the related file or review this later.').waitFor();await page.getByText('Where used: Block ORDERS · Field OPEN · Event WHEN-BUTTON-PRESSED').waitFor();assert.equal(await page.getByRole('checkbox').count(),1);await page.screenshot({path:path.join(output,'form-review-desktop.png'),fullPage:true});await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));await page.screenshot({path:path.join(output,'form-review-mobile.png'),fullPage:true});await page.setViewportSize({width:1200,height:900});
  await page.evaluate(()=>{window.f.review.source_binding='f'.repeat(64)});await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();assert.equal(await start.isDisabled(),true);await page.evaluate(()=>{window.f.review.source_binding='e'.repeat(64);window.f.review.modules[0].file='../bad.xml'});await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();assert.equal(await start.isDisabled(),true);
