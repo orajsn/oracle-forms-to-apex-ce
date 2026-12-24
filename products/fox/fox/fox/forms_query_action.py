@@ -7,6 +7,7 @@ from .forms_query_contract import ContractError, require, requirement, resolve
 from .forms_query_metadata import request
 from . import forms_query_prototype as prototype
 from . import forms_query_choices
+from . import forms_query_references
 from .forms_query_origin import key_expression, key_checks, selector
 
 MEMBER = 'fox-package/query-actions.json'
@@ -59,13 +60,13 @@ def _report_sql(fields, slots, collection):
     return ('SELECT ' + ', '.join(values) + "\nFROM apex_collections c, JSON_TABLE(c.clob001, '$' COLUMNS ("
             + ', '.join(columns) + ")) j\nWHERE c.collection_name = '" + collection + "'")
 
-def _process(select, report, collection, item, key_type, policy, origin_guard, guard_table, rejection):
+def _process(select, report, collection, item, key_type, policy, origin_guard, guard_table, rejection, *, catalog=False):
     form_guard = ' AND '.join(key_checks(policy,item))
     value = key_expression(policy,item)
     maximum, semantics = re.fullmatch(r'VARCHAR2\(([0-9]+) (CHAR|BYTE)\)',key_type).groups()
     length = 'lengthb' if semantics=='BYTE' else 'length'
     return f"""declare
-  l_slot number;
+  l_slot number;{' l_ref_count number;' if catalog else ''}
   e_busy exception;
   pragma exception_init(e_busy,-54);
   l_count integer := 0;
@@ -155,7 +156,7 @@ def _controls(code):
 
 
 def build(group, supporting, occupied, files, render, append, mapping, target, routing, guard=None,
-          *, linked=(), lists=None):
+          *, linked=(), lists=None, references=None):
     op, q = group['operation_id'], group['pattern']
     fields = group['visible_columns']
     ticket = dict(routing=routing,operation_id=op,callers=group['callers'],requirements=requirement(op,q),
@@ -207,23 +208,30 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
   end if;"""
         base_select = _select(q,inputs,refs,item,policy)
         choices = forms_query_choices.bind(group,mapping,target,lists or {},refs,proof,page) if inferred else []
+        ref_suffix = _sha(_canonical([suffix, group['synthetic_table']]))[:20].upper()
+        lookups = forms_query_references.bind(group, mapping, target, references or {}, refs, proof,
+                                             page, ref_suffix) if inferred else []
         slots = {p['destination']:f'V{i}' for i,p in enumerate(q['projection'],1)}
         report = _report_sql(fields, slots, collection)
         # A near-capacity query must not lose its established search capability.
         while True:
             extra, predicates, checks = forms_query_choices.render(choices)
-            select = base_select + predicates
-            validation = '\n  '.join(part for part in (rejection, checks) if part)
-            code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard,guard_table,validation)
-            if not choices or len(code.encode()) < 30000:
+            lookup_items, lookup_sql, lookup_checks = forms_query_references.render(lookups)
+            select = base_select + predicates + lookup_sql
+            validation = '\n  '.join(part for part in (rejection, checks, lookup_checks) if part)
+            code = _process(select, report, collection, item, proof['key_type'], policy, origin_guard,
+                            guard_table, validation, catalog=bool(lookups))
+            if not (choices or lookups) or len(code.encode()) < 30000:
                 break
-            choices.pop()
+            (lookups or choices).pop()
         require(len(code.encode())<30000 and len(report.encode())<30000,'PROCESS_CAPACITY')
         if inferred:
-            seed, covered = prototype.sample(group,proof,inputs,base_select,key_expression(policy,item),files,linked,choices)
+            ddl += forms_query_references.ddl(lookups)
+            seed, covered = prototype.sample(group,proof,inputs,base_select,key_expression(policy,item),files,
+                                             linked,choices,lookups)
         output, button, _ = render(page,q,None,mapping,fields,target,len(group['callers']),
-                                    action=(report,control+extra+_controls(code),guard and guard['reject_characters'],
-                                            bool(choices)),policy=policy,inferred=inferred)
+                                    action=(report,control+extra+lookup_items+_controls(code),guard and guard['reject_characters'],
+                                            bool(choices),bool(lookups)),policy=policy,inferred=inferred)
         entry = group['entry']
         amended = append(files[entry].decode(),button)
     except ContractError as error:
@@ -246,6 +254,8 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         prototype.attach(files,ticket,group,proof,seed)
         if choices:
             ticket['choices'] = choices
+        if lookups:
+            ticket['reference_lists'] = lookups
         unit_ids = [op['source_unit_id'] for op in covered if op['kind'] != 'saved_detail_text']
         text_ids = [op['relation_id'] for op in covered if op['kind'] == 'saved_detail_text']
         if unit_ids:

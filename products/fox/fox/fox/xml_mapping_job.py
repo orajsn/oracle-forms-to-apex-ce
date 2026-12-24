@@ -449,6 +449,9 @@ def checked_output(c, root, run, *, interface_csv=False):
                         or proto['sample_data']!='fox-package/sample-data.sql' or proto['sample_data'] not in files):
                     raise ValueError('Incomplete inferred prototype evidence.')
                 details['query_actions'][-1]['inferred']=True
+                if ticket.get('reference_lists'):
+                    from . import forms_query_references
+                    details['query_actions'][-1]['reference_lists'] = forms_query_references.guide(ticket['reference_lists'])
                 if ticket.get('choices'):
                     from .forms_query_choices import guide
                     details['query_actions'][-1]['choices'] = guide(ticket)

@@ -1,5 +1,15 @@
 # FOX: Form to APEX
 
+**Look up a code (0.83.0):** In **Run query**, leave other filters on
+**All**. Enter A, select **Example one** in a **Look up** field and execute
+the query. Expect two rows. Select **Example two** for none, then change
+the key to B for one. Run the query after each change.
+
+The lookup uses the declared return field and synthetic reference data.
+It supports one direct character return from a single unfiltered record
+group without binds. Original table reads, lookup security, field events
+and writes are separate work. Existing source-interface gates stay closed.
+
 **Filter by a list choice (0.82.0):** On a supported **Run query** page,
 choose the search field, enter the example key and select a label from an
 optional drop-down. Choose **Execute query**. Select **All** and run it again

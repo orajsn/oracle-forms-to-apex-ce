@@ -239,6 +239,23 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.83.0] - 2026-12-24
+
+### [feature] Look up a code from a synthetic reference table
+
+Impact: Pick a label to narrow search results. Removing a code from one
+reference list leaves unrelated lists intact.
+Change: Bind eligible Forms LOV returns to the same module and projected
+field. Recheck the current list before replacing results and during the query.
+Include matching schema, seed records and instructions in the handoff.
+Delivery: Source only. No public site change or live database import.
+Verification: Three reference lookups alongside five static filters in a
+two-module application. SQLcl offline, generated SQLite queries, authenticated
+test API with simulated export and desktop/mobile FOX browser tests.
+Remaining: This is a search adaptation, not a legacy LOV write or an original
+database connection. Filtered or ambiguous groups and live APEX behavior
+still require verification.
+
 ## [0.82.0] - 2026-12-24
 
 ### [feature] Filter a search using the original static list choices

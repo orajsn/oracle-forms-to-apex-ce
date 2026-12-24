@@ -28,6 +28,7 @@ from .forms_saved_amount import attach_amount_editors, MEMBER as AMOUNT_MEMBER
 from . import forms_saved_text
 from .forms_plan_delivery import pack_large_plans
 from . import forms_query_choices
+from . import forms_query_references
 from .forms_project_switcher import attach_project_switcher
 from .forms_linked_samples import linked_keys
 from .forms_generated_actions import action_for, verified_actions, walkthrough
@@ -222,7 +223,7 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 46,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 47,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -236,6 +237,7 @@ def mapping_catalog():
                                 "forms_staged_query_plan.py", "forms_staged_query.py", "forms_query_refresh.py", "forms_query_preview.py",
                                 "forms_query_contract.py", "forms_query_action.py", "forms_query_origin.py", "forms_query_key_guard.py", "forms_query_equivalence.py", "forms_query_choices.py",
                                 "forms_query_metadata.py", "query_metadata.sql", "forms_query_prototype.py",
+                                "forms_query_references.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
                                 "forms_saved_text.py", "forms_plan_delivery.py", "forms_project_switcher.py",
@@ -1260,6 +1262,7 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
     text_edits = forms_saved_text.attach(documents, packet, chunks, trace, relation_plan, relation_receipt,
                                          selected, totals, files)
     refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting,
+                                         record_groups=group_receipt,
                                          detail_actions=[*totals, *selected['generated_operations'], *text_edits])
     forms_saved_text.save_receipt(text_edits, files, trace['source_binding'])
     if selected['generated_operations'] or selected['gaps']:
@@ -1719,6 +1722,10 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
                 b"Do not treat inferred objects, shared writes, commits or business rules as verified.\n")
         metadata["query_actions_sha256"] = _sha(files["fox-package/query-actions.json"])
         for ticket in json.loads(files['fox-package/query-actions.json'])['groups']:
+            if ticket.get('reference_lists'):
+                lines = forms_query_references.instructions(ticket['page_id'],
+                    forms_query_references.guide(ticket['reference_lists']))
+                files['fox-package/README.md'] += ('\n' + '\n'.join(lines) + '\n').encode()
             if ticket.get('choices'):
                 lines = forms_query_choices.instructions(ticket['page_id'], forms_query_choices.guide(ticket))
                 files['fox-package/README.md'] += ('\n' + '\n'.join(lines) + '\n').encode()

@@ -76,6 +76,9 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
     if action and len(action) > 3 and action[3]:
         text += (' Use the optional list filters to narrow results. Choose All to remove a filter. '
                  'Select Execute query after each change. These filters do not edit records or run Forms triggers.')
+    if action and len(action) > 4 and action[4]:
+        text += (' Look up fields use synthetic reference codes only. Choose All to clear a lookup. '
+                 'Original reference tables, validations and edit events are not invoked.')
     if inferred:
         text = ('Prototype: inferred tables and sample data. Try A for two matches, B for one or Z for none. ' + text)
     scope = _expand_groups(f'''    region scope (
@@ -143,11 +146,13 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
     return _append(body, controls), button, sql
 
 
-def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_actions=()):
+def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_actions=(), record_groups=None):
     from .forms_linked_samples import candidates
     from .forms_query_choices import collect
+    from . import forms_query_references
     objects, props = _source_objects(documents, packet)
     lists = collect(documents, packet, chunks, objects, props)
+    references = forms_query_references.collect(record_groups, packet, chunks, objects, props)
     by_id = {c['code_unit_id']:c for c in chunks}
     groups, owners = {}, {}
     for source in packet['sources']:
@@ -212,7 +217,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_act
         if variants:
             pages[-1]['variant_unit_sha256']=variants
         ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing,
-                               guard, linked=samples.get(bid, ()), lists=lists)
+                               guard, linked=samples.get(bid, ()), lists=lists, references=references)
         if 'key_guard' in ticket:
             extra=ticket['key_guard']
             links[extra['unit']]=dict(operation_id=ident,native_page=ticket['page_file'],

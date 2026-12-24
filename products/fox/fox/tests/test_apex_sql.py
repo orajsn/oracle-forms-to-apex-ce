@@ -162,6 +162,32 @@ def test_saved_dropdowns_and_setup_notes_match_native_choices(client, monkeypatc
             assert 'Keep Closed and try B (one row)' in notes
 
 
+def test_reference_lookup_reopens_with_matching_setup_and_catalog(client, monkeypatch):
+    from test_query_reference_lists import reference_doc
+    from test_xml_mapping_web import publish_prepared_fixture
+    monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+    publish_prepared_fixture(client, [reference_doc()])
+    c, root, _, _, run = finish(client, [])
+    query, = run['query_actions']
+    guide, = query['reference_lists']
+    assert set(guide) == {'label'} and guide['label']
+    endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
+    assert c.post(endpoint, json=dict(package_sha256=run['package_sha256'], create_build_app=True)).status_code == 202
+    assert sql.process(connection(root), root, built)
+    assert c.get(endpoint.removesuffix('/apex-sql')).json()['query_actions'] == [query]
+    with ZipFile(BytesIO(c.get(run['download_url']).content)) as package:
+        ticket, = json.loads(package.read('fox-package/query-actions.json'))['groups']
+        ref, = ticket['reference_lists']
+        assert guide['label'] == ref['label']
+        assert ref['lov_sql'].encode() in package.read(ticket['page_file'])
+        assert 'synthetic reference lists for ' + guide['label'] in package.read('fox-package/README.md').decode()
+    with ZipFile(BytesIO(c.get(endpoint + '/bundle.zip').content)) as setup:
+        assert 'synthetic reference lists for ' + guide['label'] in setup.read('README.txt').decode()
+        assert f"CREATE TABLE {ref['table']} (".encode() in setup.read('supporting-schema.sql')
+        assert setup.read('sample-data.sql').count(f"insert into {ref['table']} ".encode()) == 2
+        assert b'SOME_DIRECTORY' not in setup.read('sample-data.sql')
+
+
 def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'

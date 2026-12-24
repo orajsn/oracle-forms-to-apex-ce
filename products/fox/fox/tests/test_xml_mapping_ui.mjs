@@ -250,6 +250,7 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.getByText('Prototype generated · Inferred tables').waitFor();
  // Old inferred runs have no choice guidance. New choices remain synthetic and text-only.
  assert.equal(await page.getByText(/These drop-downs are synthetic query filters/).count(),0);
+ assert.equal(await page.getByText(/separate synthetic reference table/).count(),0);
  const choice={label:'Status <img src=x>',options:2,first:'Open',second:'Closed'};
  await page.evaluate(choice=>{window.f.runs[0].query_actions[0].choices=[choice];},choice);
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
@@ -275,6 +276,29 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  await page.evaluate(()=>{const a=window.f.runs[0].query_actions[0];delete a.choices;a.inferred=true;});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();
  await page.getByText('Prototype generated · Inferred tables').waitFor();
+ const reference={label:'Reference <img src=x>'};
+ await page.evaluate(reference=>{window.f.runs[0].query_actions[0].reference_lists=[reference,{label:'Category'}];},reference);
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();
+ await page.getByText(/separate synthetic reference table, not customer data or Forms edit events/).waitFor();
+ await page.getByText(/Enter A and select Example one/).waitFor();
+ await page.getByText(/Enter B with Example two and execute again for one row/).waitFor();
+ await page.getByText('Reference <img src=x>',{exact:true}).waitFor();
+ assert.equal(await page.locator('.xml-mapping-run img').count(),0);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await page.screenshot({path:path.join(output,'query-reference-mobile.png'),fullPage:true});
+ await page.setViewportSize({width:1200,height:900});
+ await page.screenshot({path:path.join(output,'query-reference-desktop.png'),fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ for(const invalid of [null,[],Array(7).fill(reference),[{label:' '}],[{label:'x'.repeat(161)}],[{label:'ok',extra:true}],[{}],['label']]){
+  await page.evaluate(value=>{window.f.runs[0].query_actions[0].reference_lists=value;},invalid);
+  await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();
+  assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
+ }
+ await page.evaluate(reference=>{const a=window.f.runs[0].query_actions[0];a.reference_lists=[reference];delete a.inferred;},reference);
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();
+ assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
+ await page.evaluate(()=>{const a=window.f.runs[0].query_actions[0];delete a.reference_lists;a.inferred=true;});
+ await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByText('Prototype generated · Inferred tables').waitFor();
  await page.getByText('Connect customer tables later').click();
  await page.getByText(/Review column-mapping.csv/).waitFor();
  assert.equal(await page.getByText('2 repeated query actions share one read-only preview').count(),0);

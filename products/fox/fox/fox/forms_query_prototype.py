@@ -9,6 +9,7 @@ import re
 from .forms_manifest_filter import _canonical, _sha
 from .forms_query_contract import require
 from .forms_linked_samples import linked_examples
+from . import forms_query_references
 
 SEED = 'fox-package/sample-data.sql'
 MAPPING = 'fox-package/column-mapping.csv'
@@ -88,12 +89,14 @@ def _literal(col, dtype, key, ordinal, filters):
     return "'"+('Demo '+key+' '+str(ordinal+1))[:width]+"'"
 
 
-def sample(group,proof,inputs,select,expression,files,linked=(),choices=()):
+def sample(group,proof,inputs,select,expression,files,linked=(),choices=(),lookups=()):
     q=group['pattern']
     keys={q['key'],q['optional_join']['right']}
     filters={f['source']:f for f in q['filters']}
     codes={c['source_column']: c['options'] for c in choices}
     lines=['declare','  n number;','begin','  savepoint fox_sample;']
+    lines.extend(forms_query_references.seed(lookups))
+    reference_fields = {entry['source_column'] for entry in lookups}
     for source in inputs:
         table=source['table']
         lines.extend([f'  select count(*) into n from {table};',
@@ -107,7 +110,9 @@ def sample(group,proof,inputs,select,expression,files,linked=(),choices=()):
             values=[]
             for ordinal,col in enumerate(names):
                 dtype=proof['tables'][source['source']][col]['type']
-                if col in codes and key in ('A','B','D'):
+                if col in reference_fields:
+                    values.append("'" + forms_query_references.OPTIONS[int(key == 'B')][0] + "'")
+                elif col in codes and key in ('A','B','D'):
                     values.append("'" + codes[col][int(key == 'B')]['value'] + "'")
                 else:
                     values.append("'"+stored+"'" if col in keys else _literal(col,dtype,key,ordinal,filters))
