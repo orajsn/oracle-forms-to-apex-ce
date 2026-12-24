@@ -140,6 +140,28 @@ def test_two_prepared_forms_one_download_and_both_start_pages(client, monkeypatc
                 assert f"{module['label']}: page {module['page']}" in notes
 
 
+def test_saved_dropdowns_and_setup_notes_match_native_choices(client, monkeypatch):
+    from test_query_choices import choice_doc
+    from test_xml_mapping_web import publish_prepared_fixture
+    monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+    publish_prepared_fixture(client, [choice_doc()])
+    c, root, _, _, run = finish(client, [])
+    query, = run['query_actions']
+    assert len(query['choices']) == 2 and run['generated_units'] == 0
+    for field in query['choices']:
+        assert field == dict(label=field['label'], options=2, first='Open', second='Closed')
+    endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
+    assert c.post(endpoint, json=dict(package_sha256=run['package_sha256'], create_build_app=True)).status_code == 202
+    assert sql.process(connection(root), root, built)
+    assert c.get(endpoint.removesuffix('/apex-sql')).json()['query_actions'] == [query]
+    for url, member in [(run['download_url'], 'fox-package/README.md'), (endpoint + '/bundle.zip', 'README.txt')]:
+        with ZipFile(BytesIO(c.get(url).content)) as z:
+            notes = z.read(member).decode()
+            assert f"Run query {query['page']}: optional filters" in notes
+            assert notes.count('Open (two rows), then Closed (no rows)') == 2
+            assert 'Keep Closed and try B (one row)' in notes
+
+
 def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'

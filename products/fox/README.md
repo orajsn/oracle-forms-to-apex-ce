@@ -1,5 +1,12 @@
 # FOX: Form to APEX
 
+**Filter by a list choice (0.82.0):** On a supported **Run query** page,
+choose the search field, enter the example key and select a label from an
+optional drop-down. Choose **Execute query**. Select **All** and run it again
+to remove that filter. Output and setup notes show examples for each list.
+This uses source-defined static display labels and return codes against
+synthetic records. It does not reproduce database LOV queries or list events.
+
 **One project, one APEX application (0.81.0):** Generate from multiple
 Forms modules. Output and setup notes list each starting page. Save your
 changes, then use **Project forms** on that page to open another module.

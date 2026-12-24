@@ -1,10 +1,10 @@
 {
-  "version": "0.81.0",
+  "version": "0.82.0",
   "released_on": "2026-12-24",
-  "title": "Switch between forms in one APEX application",
+  "title": "Filter search results using the original list choices",
   "changes": [
-    "Output and setup notes list each generated form and its starting page. Open another module from Project forms in APEX. Save pending changes before switching.",
-    "The renderer now supports up to 64 blocks. Large audit plans use lossless compression without changing the package size or validation limits."
+    "Run query now offers supported static Forms lists. Choose a label to filter on its stored code, or choose All to clear that filter.",
+    "Output and setup notes show how to test each filter with synthetic examples. Choosing a value does not edit a record or run a Forms event."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

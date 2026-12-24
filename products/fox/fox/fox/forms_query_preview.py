@@ -73,6 +73,9 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
         text += f" Key limit: {policy['maximum']} {units}."
         if policy['case'] in ('UPPER','LOWER'):
             text += ' Use ASCII keys only. Matching uses ' + policy['case'].lower() + 'case.'
+    if action and len(action) > 3 and action[3]:
+        text += (' Use the optional list filters to narrow results. Choose All to remove a filter. '
+                 'Select Execute query after each change. These filters do not edit records or run Forms triggers.')
     if inferred:
         text = ('Prototype: inferred tables and sample data. Try A for two matches, B for one or Z for none. ' + text)
     scope = _expand_groups(f'''    region scope (
@@ -142,7 +145,9 @@ def _render(page, query, table, mapping, fields, target, count, *, policy, actio
 
 def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_actions=()):
     from .forms_linked_samples import candidates
+    from .forms_query_choices import collect
     objects, props = _source_objects(documents, packet)
+    lists = collect(documents, packet, chunks, objects, props)
     by_id = {c['code_unit_id']:c for c in chunks}
     groups, owners = {}, {}
     for source in packet['sources']:
@@ -207,7 +212,7 @@ def attach(documents, packet, chunks, trace, files, *, supporting=(), detail_act
         if variants:
             pages[-1]['variant_unit_sha256']=variants
         ticket = actions.build(pages[-1], supporting, occupied, files, _render, _append, mapping, target, routing,
-                               guard, linked=samples.get(bid, ()))
+                               guard, linked=samples.get(bid, ()), lists=lists)
         if 'key_guard' in ticket:
             extra=ticket['key_guard']
             links[extra['unit']]=dict(operation_id=ident,native_page=ticket['page_file'],

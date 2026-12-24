@@ -151,6 +151,7 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
   {run.query_actions?.map(a=><section key={a.preview} className="fw-notice">
    {a.inferred&&<><strong>Prototype generated · Inferred tables</strong>
     <p>Install supporting-schema.sql and sample-data.sql in a test schema. Open Run query {a.page}, choose a field and try A (two matches), B (one) or Z (none).</p>
+    {a.choices&&<div style={{overflowWrap:'anywhere'}}><p>These drop-downs are synthetic query filters, not legacy events or editing. All means unrestricted for each drop-down.</p><ul>{a.choices.map((c,i)=><li key={i}>{c.label} ({c.options} options): with the other lists set to All, enter A, select {c.first}, then choose Execute query for two rows. Select {c.second} and execute again for no rows. Enter B and select {c.second} for one row.</li>)}</ul></div>}
     <details><summary>Connect customer tables later</summary><p>Review column-mapping.csv. Attach the reviewed result of <code style={{overflowWrap:'anywhere'}}>{a.request_file}</code> as {a.filename} and generate a new version. No customer integration has been verified.</p></details></>}
    {a.routing&&<div>
     <strong>Query key: {run.query_previews?.find(p=>p.page===a.preview)?.key}</strong>

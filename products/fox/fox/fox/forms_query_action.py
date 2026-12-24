@@ -6,6 +6,7 @@ from .forms_manifest_filter import _canonical, _sha
 from .forms_query_contract import ContractError, require, requirement, resolve
 from .forms_query_metadata import request
 from . import forms_query_prototype as prototype
+from . import forms_query_choices
 from .forms_query_origin import key_expression, key_checks, selector
 
 MEMBER = 'fox-package/query-actions.json'
@@ -153,7 +154,8 @@ def _controls(code):
 ''')
 
 
-def build(group, supporting, occupied, files, render, append, mapping, target, routing, guard=None, *, linked=()):
+def build(group, supporting, occupied, files, render, append, mapping, target, routing, guard=None,
+          *, linked=(), lists=None):
     op, q = group['operation_id'], group['pattern']
     fields = group['visible_columns']
     ticket = dict(routing=routing,operation_id=op,callers=group['callers'],requirements=requirement(op,q),
@@ -203,15 +205,25 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
             rejection = f"""if :P{page}_ORIGIN = '{guard['token']}' and length({key_expression(policy,item)}) = {guard['reject_characters']} then
     raise_application_error(-20061,'This field rejects keys of exactly {guard['reject_characters']} characters. Prior results retained.');
   end if;"""
-        select = _select(q,inputs,refs,item,policy)
+        base_select = _select(q,inputs,refs,item,policy)
+        choices = forms_query_choices.bind(group,mapping,target,lists or {},refs,proof,page) if inferred else []
         slots = {p['destination']:f'V{i}' for i,p in enumerate(q['projection'],1)}
         report = _report_sql(fields, slots, collection)
-        code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard,guard_table,rejection)
+        # A near-capacity query must not lose its established search capability.
+        while True:
+            extra, predicates, checks = forms_query_choices.render(choices)
+            select = base_select + predicates
+            validation = '\n  '.join(part for part in (rejection, checks) if part)
+            code = _process(select,report,collection,item,proof['key_type'],policy,origin_guard,guard_table,validation)
+            if not choices or len(code.encode()) < 30000:
+                break
+            choices.pop()
         require(len(code.encode())<30000 and len(report.encode())<30000,'PROCESS_CAPACITY')
         if inferred:
-            seed, covered = prototype.sample(group,proof,inputs,select,key_expression(policy,item),files,linked)
+            seed, covered = prototype.sample(group,proof,inputs,base_select,key_expression(policy,item),files,linked,choices)
         output, button, _ = render(page,q,None,mapping,fields,target,len(group['callers']),
-                                    action=(report,control+_controls(code),guard and guard['reject_characters']),policy=policy,inferred=inferred)
+                                    action=(report,control+extra+_controls(code),guard and guard['reject_characters'],
+                                            bool(choices)),policy=policy,inferred=inferred)
         entry = group['entry']
         amended = append(files[entry].decode(),button)
     except ContractError as error:
@@ -232,6 +244,8 @@ def build(group, supporting, occupied, files, render, append, mapping, target, r
         ticket['key_guard']=guard
     if inferred:
         prototype.attach(files,ticket,group,proof,seed)
+        if choices:
+            ticket['choices'] = choices
         unit_ids = [op['source_unit_id'] for op in covered if op['kind'] != 'saved_detail_text']
         text_ids = [op['relation_id'] for op in covered if op['kind'] == 'saved_detail_text']
         if unit_ids:

@@ -24,7 +24,7 @@ export type QueryPreview = {page:number;entry:number;key:string;callers:number;c
 export type GeneratedAction = {kind:'parent_detail_total'|'selected_detail_filter';form:string;screen:string;field:string;related_screen:string;related_field:string;page:number;destination:number;edit?:{details:number;editor:number};example_keys?:'ABD'|'abd'};
 export type SavedTextEdit = {form:string;parent:string;screen:string;field:string;page:number;details:number;editor:number;max_bytes:number;examples:boolean;selector:number|null};
 type QueryRouting = {maximum:number|null;semantics:string;case:string;other_handlers:number;key_in_group:boolean;key_other_handler:boolean};
-type QueryAction = {binding_issues?:{missing:string[];ambiguous:string[];total:number};key_reject_length?:number;inferred?:true;request_file?:string;routing?:QueryRouting;preview:number;page:number|null;filename:string;tables:string[];reason:string|null};
+type QueryAction = {choices?:{label:string;options:number;first:string;second:string}[];binding_issues?:{missing:string[];ambiguous:string[];total:number};key_reject_length?:number;inferred?:true;request_file?:string;routing?:QueryRouting;preview:number;page:number|null;filename:string;tables:string[];reason:string|null};
 export type SqlState={state:'available'|'queued'|'building'|'attention'}|{state:'ready';app_id:number;apex_version:string;sha256:string;sample:boolean};
 export function parseSqlState(v:unknown):SqlState|null{
  if(!record(v)||typeof v.state!=='string')return null;
@@ -148,7 +148,7 @@ export function parseRun(value:unknown,source:SourceBinding,expectedId?:string,e
   if(!Array.isArray(actions)||!Array.isArray(previews)||actions.length!==previews.length)return null;
   const used=new Set<number>();
   for(const [i,a] of actions.entries()){
-   if(!record(a)||!exactKeys(a,['preview','page','filename','tables','reason',...(a.binding_issues===undefined?[]:['binding_issues']),...(a.routing===undefined?[]:['routing']),...(a.request_file===undefined?[]:['request_file']),...(a.inferred===undefined?[]:['inferred']),...(a.key_reject_length===undefined?[]:['key_reject_length'])])||
+   if(!record(a)||!exactKeys(a,['preview','page','filename','tables','reason',...(a.choices===undefined?[]:['choices']),...(a.binding_issues===undefined?[]:['binding_issues']),...(a.routing===undefined?[]:['routing']),...(a.request_file===undefined?[]:['request_file']),...(a.inferred===undefined?[]:['inferred']),...(a.key_reject_length===undefined?[]:['key_reject_length'])])||
       a.preview!==previews[i].page||typeof a.filename!=='string'||!/^fox-query-[a-f0-9]{20}\.sql$/.test(a.filename)||
       !Array.isArray(a.tables)||a.tables.length!==3||
       !a.tables.every((t:unknown)=>typeof t==='string'&&/^[A-Z][A-Z0-9_$#]{0,127}(?:\.[A-Z][A-Z0-9_$#]{0,127})?$/.test(t)))return null;
@@ -159,6 +159,7 @@ export function parseRun(value:unknown,source:SourceBinding,expectedId?:string,e
     if(names.length!==Math.min(b.total,12)||names.some(n=>typeof n!=='string'||!/^[A-Z][A-Z0-9_$#]{0,127}$/.test(n))||new Set(names).size!==names.length||[b.missing,b.ambiguous].some(group=>group.some((n,i)=>i>0&&group[i-1]>=n)))return null;
    }
    if(a.inferred!==undefined&&(a.inferred!==true||a.page===null||!a.request_file))return null;
+   if(a.choices!==undefined&&(a.inferred!==true||a.page===null||!Array.isArray(a.choices)||a.choices.length<1||a.choices.length>6||!a.choices.every((c:unknown)=>record(c)&&exactKeys(c,['label','options','first','second'])&&nonempty(c.label)&&c.label.length<=160&&integer(c.options)&&c.options>=2&&c.options<=40&&nonempty(c.first)&&c.first.length<=80&&nonempty(c.second)&&c.second.length<=80&&c.first!==c.second)))return null;
    if(a.request_file!==undefined&&a.request_file!=='fox-package/metadata-request-'+a.filename.slice(10))return null;
    if(a.routing!==undefined){
     const r=a.routing;

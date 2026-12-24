@@ -12,6 +12,7 @@ from io import BytesIO
 
 from . import xml_mapping_job as jobs, source_history
 from .forms_generated_actions import walkthrough
+from .forms_query_choices import instructions as choice_instructions
 from .forms_saved_text import instructions as text_instructions
 
 PREFIX = 'apex-sql-v1:'
@@ -219,6 +220,7 @@ def _setup_notes(proof, summary, filename):
                 'Select Execute query. Try A for two matches, B for one, then Z for none.',
                 'The example uses private results and inferred tables, not the original shared writes.',
             ])
+            lines.extend(choice_instructions(page, action.get('choices', [])))
     else:
         lines.append('Review the report and available navigation using approved synthetic records only.')
     lines.extend([

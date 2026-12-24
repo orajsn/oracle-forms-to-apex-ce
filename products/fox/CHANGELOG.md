@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.82.0] - 2026-12-24
+
+### [feature] Filter a search using the original static list choices
+
+Impact: Narrow a synthetic search by choosing a familiar label. Clear one
+filter with All or combine multiple choices on the same query.
+Change: Bind complete, ordered label/code pairs to eligible projected fields
+and validate the submitted codes before replacing private query results.
+Keep fixed predicates intact. Skip ambiguous, dynamic and unsafe lists.
+Delivery: Source only, no public site change or database import.
+Verification: Five filters across two real modules, combined SQLcl offline
+validation, generated SQLite searches, negative fixtures, authenticated test API
+with simulated SQL export and desktop/mobile FOX browser checks.
+Remaining: Static search filters do not implement list-change triggers,
+database-backed LOV returns or edits. Live APEX execution is not verified.
+
 ## [0.81.0] - 2026-12-24
 
 ### [feature] Switch between forms in one APEX application

@@ -88,10 +88,11 @@ def _literal(col, dtype, key, ordinal, filters):
     return "'"+('Demo '+key+' '+str(ordinal+1))[:width]+"'"
 
 
-def sample(group,proof,inputs,select,expression,files,linked=()):
+def sample(group,proof,inputs,select,expression,files,linked=(),choices=()):
     q=group['pattern']
     keys={q['key'],q['optional_join']['right']}
     filters={f['source']:f for f in q['filters']}
+    codes={c['source_column']: c['options'] for c in choices}
     lines=['declare','  n number;','begin','  savepoint fox_sample;']
     for source in inputs:
         table=source['table']
@@ -106,7 +107,10 @@ def sample(group,proof,inputs,select,expression,files,linked=()):
             values=[]
             for ordinal,col in enumerate(names):
                 dtype=proof['tables'][source['source']][col]['type']
-                values.append("'"+stored+"'" if col in keys else _literal(col,dtype,key,ordinal,filters))
+                if col in codes and key in ('A','B','D'):
+                    values.append("'" + codes[col][int(key == 'B')]['value'] + "'")
+                else:
+                    values.append("'"+stored+"'" if col in keys else _literal(col,dtype,key,ordinal,filters))
             lines.extend([f'  insert into {table} ({columns})', '  values ('+', '.join(values)+');'])
     home=group['synthetic_table']
     fields=group['visible_columns']

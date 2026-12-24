@@ -449,6 +449,9 @@ def checked_output(c, root, run, *, interface_csv=False):
                         or proto['sample_data']!='fox-package/sample-data.sql' or proto['sample_data'] not in files):
                     raise ValueError('Incomplete inferred prototype evidence.')
                 details['query_actions'][-1]['inferred']=True
+                if ticket.get('choices'):
+                    from .forms_query_choices import guide
+                    details['query_actions'][-1]['choices'] = guide(ticket)
             request = ticket['requirements']
             if 'metadata_query' in request:
                 member = f'fox-package/metadata-request-{op[:20]}.sql'
