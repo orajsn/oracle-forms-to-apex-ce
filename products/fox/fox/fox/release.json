@@ -1,10 +1,10 @@
 {
-  "version": "0.88.1",
+  "version": "0.89.0",
   "released_on": "2026-12-24",
-  "title": "Keep APEX builds in the selected test schema",
+  "title": "Open related reports without selecting the parent again",
   "changes": [
-    "SQL builds explicitly select the parsing schema instead of relying on the application template.",
-    "A different active schema, missing workspace mapping or unexpected app owner stops the operation."
+    "Choose Other details on an eligible detail page to see additional reports for the selected saved parent.",
+    "FOX Output shows how many reports are connected. Existing report pickers are still available."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

@@ -403,7 +403,7 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
  assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);
  await page.evaluate(()=>{const a=window.f.runs[0].query_actions[0];delete a.reference_lists;a.inferred=true;});
  await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByText('Prototype generated · Inferred tables').waitFor();
- for(const matching of [{kind:'amount',page:9300,details:1,editor:8700},{kind:'text',page:9399,details:8999,editor:8849}]){
+ for(const matching of [{kind:'amount',page:9300,details:1,editor:8700},{kind:'amount',page:9300,details:1,editor:8700,other_details:1},{kind:'text',page:9399,details:8999,editor:8849,other_details:50}]){
   await page.evaluate(m=>{window.f.runs[0].query_actions[0].matching_parent=m;},matching);
   await page.getByRole('button',{name:'Refresh mapping status'}).click();
   await page.getByText('Try matching parents').waitFor();
@@ -412,6 +412,12 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
   await page.getByText(`Choose Open details on one saved synthetic row (page ${matching.details}).`).waitFor();
   await page.getByText(`Edit ${matching.kind} (page ${matching.editor}) and Save.`).waitFor();
   assert.equal(await page.getByText(/re-check the recalculated total/).count(),matching.kind==='amount'?1:0);
+  const otherDetails=page.getByText(/From Open details, choose Other details/);
+  // Successive amount fixtures share every other label. Wait for the
+  // optional paragraph to render before testing its exact cardinality.
+  if(matching.other_details!==undefined)await otherDetails.waitFor();
+  assert.equal(await otherDetails.count(),matching.other_details===undefined?0:1);
+  if(matching.other_details!==undefined)await page.getByText(`From Open details, choose Other details to view ${matching.other_details} additional read-only ${matching.other_details===1?'report':'reports'} for the same saved parent without choosing it again.`).waitFor();
   const originalSize=page.viewportSize();
   for(const width of [1200,390]){
    await page.setViewportSize({width,height:844});
@@ -422,7 +428,7 @@ test('mapping and whole workbench protect uncertain requests and source-bound re
   await page.setViewportSize(originalSize);
  }
  const validMatch={kind:'amount',page:9300,details:1,editor:8700};
- for(const invalid of [null,{}, {...validMatch,extra:true},{...validMatch,kind:'other'}, {...validMatch,page:9299},{...validMatch,page:9400},{...validMatch,details:0},{...validMatch,details:9000},{...validMatch,editor:8699},{...validMatch,editor:8800},{...validMatch,kind:'text',editor:8799},{...validMatch,kind:'text',editor:8850},{...validMatch,page:9300.5}]){
+ for(const invalid of [null,{}, {...validMatch,extra:true},{...validMatch,kind:'other'}, {...validMatch,page:9299},{...validMatch,page:9400},{...validMatch,details:0},{...validMatch,details:9000},{...validMatch,editor:8699},{...validMatch,editor:8800},{...validMatch,kind:'text',editor:8799},{...validMatch,kind:'text',editor:8850},{...validMatch,page:9300.5},...([null,0,51,1.5,'1',true].map(other_details=>({...validMatch,other_details})))]){
   await page.evaluate(m=>{window.f.runs[0].query_actions[0].matching_parent=m;},invalid);
   await page.getByRole('button',{name:'Refresh mapping status'}).click();await page.getByRole('alert').waitFor();
   assert.equal(await page.getByRole('link',{name:'Download native APEXlang package'}).count(),0);

@@ -1,5 +1,13 @@
 # FOX: Form to APEX
 
+**Keep your selected parent (0.89.0):** From **Open details**, select
+**Other details** to open a related read-only report for the same saved
+parent. Choose **Other details** again to switch reports, or **Return to
+details** from the menu to get back to the original detail page. FOX Output
+shows the count when available. The existing **Choose parent** route remains.
+Only matching, single-key relationships with a verified synthetic example
+and a protected parent selection are included.
+
 **Test workspace binding (0.88.1):** The FOX SQL builder requires the
 connection user, active schema, parsing schema and workspace to share a
 name. It passes both workspace and schema to SQLcl and checks ownership

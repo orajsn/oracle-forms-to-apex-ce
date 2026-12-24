@@ -131,6 +131,7 @@ def test_two_prepared_forms_one_download_and_both_start_pages(client, monkeypatc
     assert len(run['saved_text_edits']) == 1 and any('edit' in a for a in run['generated_actions'])
     paths = [a['matching_parent'] for a in run['query_actions']]
     assert {p['kind'] for p in paths} == {'amount', 'text'}
+    assert {p['kind']: p.get('other_details') for p in paths} == {'amount': 1, 'text': None}
     assert len({p['page'] for p in paths}) == 2
     endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
     assert c.post(endpoint, json=dict(package_sha256=run['package_sha256'], create_build_app=True)).status_code == 202
@@ -143,6 +144,7 @@ def test_two_prepared_forms_one_download_and_both_start_pages(client, monkeypatc
                 assert f"Open matching parents (page {route['page']})" in z.read(member).decode()
                 assert f"Edit {route['kind']} (page {route['editor']})" in z.read(member).decode()
             notes = z.read(member).decode()
+            assert notes.count('choose Other details for more read-only reports on that parent (1)') == 1
             for module in run['project_forms']:
                 assert f"{module['label']}: page {module['page']}" in notes
 

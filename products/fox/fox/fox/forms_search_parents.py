@@ -12,6 +12,7 @@ import re
 from forms2apex import native_relations
 from forms2apex.native_buffer import _expand_groups
 from .forms_manifest_filter import _report
+from . import forms_search_related
 
 
 def _digest(raw):
@@ -108,6 +109,7 @@ def attach(group, ticket, covered, editors, occupied, files):
         'matching-parents', 'Open matching parents', page, 25).encode() + b')\n'
     files[op['entry_file']] = entry[:-2] + _button(
         'back-matches', 'Back to matches', page, 9550, 'records').encode() + b')\n'
+    related = forms_search_related.attach(group, covered, op, occupied, files)
     op['entry_sha256'] = _digest(files[op['entry_file']])
     occupied.add(page)
     ticket['matching_parents'] = [dict(
@@ -118,6 +120,8 @@ def attach(group, ticket, covered, editors, occupied, files):
         entry_file=op['entry_file'], entry_sha256=op['entry_sha256'],
         editor_file=op['page_file'], editor_sha256=op['editor_sha256'],
         runtime_verified=False, business_accepted=False)]
+    if related:
+        ticket['matching_parents'][0]['other_details'] = related
 
 
 def guide(ticket, files):
@@ -129,15 +133,22 @@ def guide(ticket, files):
     if (route['collection'] != ticket['collection'] or ticket['report_sql'] not in route['report_sql']
             or route['runtime_verified'] is not False or route['business_accepted'] is not False):
         raise ValueError('Saved search binding changed.')
-    return dict(kind=route['kind'], page=route['page_id'], details=route['entry_page_id'],
-                editor=route['editor_page_id'])
+    guide = dict(kind=route['kind'], page=route['page_id'], details=route['entry_page_id'],
+                 editor=route['editor_page_id'])
+    if 'other_details' in route:
+        guide['other_details'] = len(forms_search_related.verified(route['other_details'], files))
+    return guide
 
 
 def instructions(page, route):
     if not route:
         return []
     field = route['kind']
-    return [f"From Run query {page}, execute A and choose Open matching parents (page {route['page']}).",
+    lines = [f"From Run query {page}, execute A and choose Open matching parents (page {route['page']}).",
             f"Choose Open details on a saved row (page {route['details']}), then Edit {field} "
             f"(page {route['editor']}). Save and choose Back to matches.",
             "Matches use the last successful query in this session, not report filters. Synthetic rows only."]
+    if 'other_details' in route:
+        lines.append(f"On page {route['details']}, choose Other details for more read-only reports "
+                     f"on that parent ({route['other_details']}). Return to details keeps your selection.")
+    return lines

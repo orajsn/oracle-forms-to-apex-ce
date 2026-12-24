@@ -101,7 +101,33 @@ def _launcher(picker):
 '''
 
 
-def selected_details(documents, packet, chunks, trace, pristine, files, display_receipt):
+def _same_relation(plan, receipt, owner, master, parent, child, pair, files):
+    """Accept only the same single-key predicate on an existing request-scoped view."""
+    route = _one([r for r in plan['operations'] if r['child_block_id'] == owner['id']],
+                 'no_exact_incoming_relation')
+    entry = _one([r for r in receipt['generated_operations'] if r['relation_id'] == route['relation_id']],
+                 'missing_native_relation')
+    if (route['parent_block_id'] != master['id'] or route['join_pairs'] != [pair]
+            or route['parent']['table'] != parent['table_name'] or route['child']['table'] != child['table_name']
+            or any(route[k] != entry[k] for k in ('parent_block_id', 'child_block_id', 'source_module_id'))
+            or entry.get('selection_storage') != 'request' or entry['write_lifecycle'] is not False):
+        raise ValueError('relation_does_not_match_filter')
+    page = entry['page_id']
+    raw = files[entry['page_file']].decode()
+    predicate = (f"where exists (select 1 from {parent['table_name']} fox_parent\n"
+                 f"where fox_parent.FOX_ROW_ID = :P{page}_PARENT_ID\n"
+                 f"and fox_parent.{pair['parent_column']} = fox_child.{pair['child_column']})")
+    if (predicate not in '\n'.join(line.strip() for line in raw.splitlines())
+            or f"from {child['table_name']}) fox_child" not in raw
+            or f'pageItemsToSubmit: P{page}_PARENT_ID' not in raw
+            or 'sessionStateProtection: checksumRequiredSessionLevel' not in raw
+            or 'storage: session' in raw or '    process ' in raw):
+        raise ValueError('unverified_relation_filter_view')
+    return entry
+
+
+def selected_details(documents, packet, chunks, trace, pristine, files, display_receipt,
+                     *, relation_plan=None, relations=None, related=None):
     if trace['source_binding'] != packet['source_binding']:
         raise ValueError('Detail selection source changed.')
     objects, props = _source_objects(documents, packet)
@@ -137,7 +163,7 @@ def selected_details(documents, packet, chunks, trace, pristine, files, display_
             try:
                 module = owner['module_id']
                 child_key = module, (owner['name'] or '').upper()
-                if owner['kind'] != 'Block' or len(by_name[child_key]) != 1 or child_key in incoming:
+                if owner['kind'] != 'Block' or len(by_name[child_key]) != 1:
                     raise ValueError('ambiguous_or_already_related_detail')
                 master = _one(by_name[module, block], 'parent_block_not_unique')
                 if master['id'] == owner['id']:
@@ -159,6 +185,20 @@ def selected_details(documents, packet, chunks, trace, pristine, files, display_
                 pair = {'parent_column': right['column'], 'child_column': left['column'],
                         'parent_item_id': right['source_item_id'], 'child_item_id': left['source_item_id'],
                         'data_type': left['data_type']}
+                if child_key in incoming:
+                    if (related is None or not relation_plan or not relations
+                            or not packet['source_binding'] == relation_plan['source_binding'] == relations['source_binding']):
+                        raise ValueError('ambiguous_or_already_related_detail')
+                    entry = _same_relation(relation_plan, relations, owner, master, parent, child, pair, files)
+                    # Pending until the matching-parent menu actually reaches this report.
+                    related.append(dict(kind='matched_relation_filter', source_unit_id=unit['id'],
+                        source_unit_sha256=unit['sha256'], operation_id='related-filter-' + unit['id'],
+                        source_module_id=module, source_owner_id=owner['id'], relation_id=entry['relation_id'],
+                        child_block_id=owner['id'], parent_block_id=master['id'], join_pairs=[pair],
+                        page_file=entry['page_file'], page_id=entry['page_id'], customer_table_writes=False,
+                        runtime_verified=False, business_accepted=False, block_wide_filter_applied=False))
+                    gaps.append(dict(source_unit_id=unit['id'], reason='no_matching_search_route'))
+                    continue
                 while next_id in occupied or next_id + 1 in occupied:
                     next_id += 1
                 if next_id >= 8600:

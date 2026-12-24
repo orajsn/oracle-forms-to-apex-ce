@@ -89,6 +89,7 @@ _BEHAVIOR_RULES = {
     "initial_report_order": "fox.query.initial-report-order",
     "parent_detail_total": "fox.behavior.parent-detail-total",
     "selected_detail_filter": "fox.query.selected-detail-filter",
+    "matched_relation_filter": "fox.query.matched-relation-filter",
     "ceil_report_column": "fox.behavior.ceil-report-column",
     "numeric_expression_report_column": "fox.behavior.numeric-expression-report-column",
     "numeric_nonzero_then_focus": "fox.behavior.numeric-nonzero-then-focus",
@@ -226,7 +227,10 @@ def mapping_catalog():
     rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
                   "Choose parent opens a picker and a filtered report of matching synthetic details.",
                   "Only the selected view is filtered, not the standalone report or Forms record buffer."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 50,
+    rules.append(("fox.query.matched-relation-filter", "A complete equality predicate matches the rendered relation key.",
+                  "Other details opens the same saved-parent filter from a supported search.",
+                  "Request-scoped synthetic report only. No implicit query, original write or block-wide filtering."))
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 51,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -243,7 +247,7 @@ def mapping_catalog():
                                 "forms_query_references.py",
                                 "forms_numeric_correction.py", "forms_numeric_correction_page.py",
                                 "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
-                                "forms_search_parents.py",
+                                "forms_search_parents.py", "forms_search_related.py",
                                 "forms_saved_text.py", "forms_plan_delivery.py", "forms_project_switcher.py", "forms_setup_check.py",
                                 "forms_workspace_examples.py", "forms_choice_examples.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
@@ -1257,7 +1261,9 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             source_adapters[uid] = (operation, reason)
     ordered = {op["source_unit_id"]: op for op in order_receipt["generated_operations"]}
     from .forms_query_preview import attach as attach_query_previews
-    selected = selected_details(documents, packet, chunks, trace, pristine_reports, files, display_receipt)
+    related = []
+    selected = selected_details(documents, packet, chunks, trace, pristine_reports, files, display_receipt,
+                                relation_plan=relation_plan, relations=relation_receipt, related=related)
     amount_receipt = attach_amount_editors(documents, packet, chunks, trace, totals, relation_receipt,
                                            relation_plan, selected, files)
     editors = {}
@@ -1267,10 +1273,31 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
                                          selected, totals, files)
     refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting,
                                          record_groups=group_receipt, editors=editors,
-                                         detail_actions=[*totals, *selected['generated_operations'], *text_edits])
+                                         detail_actions=[*totals, *selected['generated_operations'], *text_edits, *related])
     if amount_receipt:
         files[AMOUNT_MEMBER] = _bytes(amount_receipt)
     forms_saved_text.save_receipt(text_edits, files, trace['source_binding'])
+    if related:
+        from .forms_search_related import verified as verify_related
+        pending = {op['source_unit_id']: op for op in related}
+        for ticket in json.loads(files.get('fox-package/query-actions.json', b'{"groups":[]}'))['groups']:
+            for route in ticket.get('matching_parents', []):
+                if 'other_details' not in route:
+                    continue
+                menu = route['other_details']
+                for report in verify_related(menu, files):
+                    if report['kind'] != 'matched_relation_filter':
+                        continue
+                    uid = report['source_unit_id']
+                    op = pending.pop(uid)
+                    if (uid in source_adapters or uid in refresh_units or uid in looked or uid in buffered
+                            or uid in encoded or uid in policy_encoded or op['page_file'] != report['page_file']
+                            or op['source_unit_sha256'] != report['source_unit_sha256']):
+                        raise ValueError('Overlapping or inconsistent matching-parent filter.')
+                    source_adapters[uid] = (dict(op, menu_page=menu['page_id'], menu_file=menu['page_file'],
+                        entry_page=route['entry_page_id'], query_page=ticket['page_id'],
+                        synthetic_predicate_applied=True), 'matched_relation_filter_generated')
+                    selected['gaps'] = [gap for gap in selected['gaps'] if gap['source_unit_id'] != uid]
     if selected['generated_operations'] or selected['gaps']:
         files['fox-package/selected-details.json'] = _bytes(selected)
     for op in selected['generated_operations']:

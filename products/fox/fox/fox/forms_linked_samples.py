@@ -56,6 +56,8 @@ def candidates(trace, files, actions, query_groups, properties):
             _table_proof(files, child, cols, insert=True)
         except ValueError:
             continue
+        if op['kind'] in ('selected_detail_filter', 'matched_relation_filter'):
+            op = dict(op, detail_label=child['name'])
         plans[child['table_name']].append((parent, key, amount, op))
 
     result = defaultdict(list)

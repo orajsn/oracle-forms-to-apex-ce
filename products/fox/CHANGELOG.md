@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.89.0] - 2026-12-24
+
+### [feature] Keep the same parent while switching related reports
+
+Impact: Users can visit multiple matching reports without finding the same
+parent again. FOX Output and the download guides show how many are available.
+Change: A native menu carries the selected row ID into each eligible report.
+Recognize a complete Forms equality filter on an existing relation only when
+the parent, child, typed column pair and generated navigation all match.
+Delivery: Source only. Regenerate for the new menu; existing pickers remain.
+Verification: SQLcl offline on two retained Forms modules, emitted report
+queries against synthetic SQLite rows, renamed and mismatched fixtures,
+and simulated FOX browser checks.
+Remaining: No original database reads, automatic Forms events, installed
+APEX runtime verification or human business acceptance.
+
 ## [0.88.1] - 2026-12-24
 
 ### [fix] Bind APEX imports to the selected parsing schema
