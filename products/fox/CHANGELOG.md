@@ -239,6 +239,22 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.77.0] - 2026-12-24
+
+### [feature] Check parent totals and select matching detail rows
+
+Impact: Users can see totals on parent reports and choose a parent to
+filter detail records. Output and the setup notes explain which fields to try.
+Change: Bind a complete zero-default numeric sum through a declared relation.
+Map whole direct parent-item equalities in either order to a separate read-only
+synthetic view, preserving existing report navigation.
+Delivery: Source release only. No hosted deployment or target database changes.
+Verification: Offline SQLcl validation on two retained sources, synthetic SQL
+execution, authenticated test API and setup bundle with simulated SQL export,
+and desktop/mobile FOX UI fixtures.
+Remaining: The independent report is unfiltered. No unsaved row synchronization,
+live APEX runtime verification, or business acceptance is claimed.
+
 ## [0.76.0] - 2026-12-21
 
 ### [improvement] Follow one guided path from FMB upload to Output

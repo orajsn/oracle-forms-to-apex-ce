@@ -46,6 +46,18 @@ def _sql_query(query, trailing=''):
             '\n                ```\n' + trailing + '        }')
 
 
+def _parent_total(op, alias, table, cols):
+    detail = op['detail_table']
+    pairs = op['join_pairs']
+    _need(detail != table and re.fullmatch(r'FOX_NATIVE_[A-F0-9]+', detail)
+          and pairs and all(p['parent_column'] in cols for p in pairs)
+          and all(re.fullmatch(r'[A-Z][A-Z0-9_]{0,127}', col)
+                  for col in [op['detail_column'], *(p['child_column'] for p in pairs)]),
+          'invalid_detail_total_target')
+    predicates = ' and '.join(f"fox_line.{p['child_column']} = {alias}.{p['parent_column']}" for p in pairs)
+    return f"nvl((select sum(fox_line.{op['detail_column']}) from {detail} fox_line where {predicates}), 0)"
+
+
 def _replace_source(source, block, operations, related):
     table = block['table_name']
     cols = [block['synthetic_key']['column']] + [f['column'] for f in block['items']]
@@ -84,6 +96,9 @@ def _replace_source(source, block, operations, related):
         _need(column in cols, 'target_column_not_in_report')
         slot = cols.index(column)
         _need(projection[slot] in (column, f'{alias}.{column}'), 'target_already_computed')
+        if op.get('kind') == 'parent_detail_total':
+            projection[slot] = _parent_total(op, alias, table, cols) + ' as ' + column
+            continue
         expression = render_display_expression(op['expression'], row_alias=alias)
         checks = []
         for field in op['bindings']:
@@ -132,6 +147,9 @@ def _report(raw, block, page, operations, related):
         }
     )
 '''
+    if any(op.get('kind') == 'parent_detail_total' for op in operations):
+        notice = notice.replace('Display values use the saved row. A value is blank if all its parts are empty or an input exceeds the source length.',
+            'Totals add matching saved synthetic detail rows for each parent. No matching amounts gives zero. Refresh after saving changes.')
     return (text[:-2] + notice + ')\n').encode('utf-8')
 
 

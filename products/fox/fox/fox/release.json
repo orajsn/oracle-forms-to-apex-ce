@@ -1,9 +1,10 @@
 {
-  "version": "0.76.0",
-  "released_on": "2026-12-21",
-  "title": "Go from a Forms file to Output in three steps",
+  "version": "0.77.0",
+  "released_on": "2026-12-24",
+  "title": "Check parent totals and open matching details",
   "changes": [
-    "Upload, review and generate, then open Output. FOX follows a confirmed generation request to its saved progress. Preparing conventional SQL stays a separate choice."
+    "Supported Forms totals now recalculate from saved synthetic details. On eligible reports, choose a parent to see only matching rows.",
+    "In Output, expand What to try in APEX for the source fields, page numbers and checks. The setup notes include the same steps."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

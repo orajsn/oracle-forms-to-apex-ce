@@ -15,6 +15,7 @@ from .forms_native_plan import POLICY_ID
 from .forms_understanding_packet import _build
 from .prototype_export_only import _sqlcl_path
 from .xml_mapping_retained import verify_retained_package
+from .forms_generated_actions import verified_actions
 from .forms_mapping_gaps import CATEGORIES
 from .forms_discrepancies import validate_discrepancies
 from .forms_gap_requirements import valid_gap_requirements
@@ -353,6 +354,9 @@ def checked_output(c, root, run, *, interface_csv=False):
     counts = metadata['behavior_coverage']
     generated = sum(1 for row in ledger['code_units'] if row['status'] == 'generated_wired_adapted')
     details = _gap_fields(gaps, ledger, snapshot['source_binding'])
+    actions = verified_actions(ledger, files)
+    if actions:
+        details['generated_actions'] = actions[:100]
     details['context_summary'] = _context_fields(metadata, ledger)
     details['policy_summary'] = _policy_fields(metadata, ledger)
     details['buffer_summary'] = _buffer_fields(metadata, ledger)

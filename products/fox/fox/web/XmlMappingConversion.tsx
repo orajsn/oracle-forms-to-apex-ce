@@ -4,6 +4,7 @@ import {activeMapping,mappingCount,mappingLabel,safeDownload,parseOverview,parse
 import './xmlMapping.css';
 import ApexSqlDownload from './ApexSqlDownload';
 import XmlMappingDiscrepancies from './XmlMappingDiscrepancies';
+import GeneratedActions from './GeneratedActions';
 
 type Props={projectId:string;source:SourceBinding;busy:boolean;outputOnly?:boolean;onFenceChange?:(fenced:boolean)=>void;onAddSupporting?:()=>void;onSubmitted?:()=>void};
 const DEADLINE_MS=8000;
@@ -161,6 +162,7 @@ export default function XmlMappingConversion({projectId,source,busy,outputOnly=f
      <p>See query-actions.json in the package. Attach <code>{a.filename}</code> with its header and column definitions, then generate again. Status: {a.reason?.replaceAll('_',' ').toLowerCase()}.</p>
     </details></>}
   </section>)}
+  {run.generated_actions&&<GeneratedActions actions={run.generated_actions}/>}
   {run.query_previews?.filter(q=>!run.query_actions?.some(a=>a.preview===q.page&&a.inferred)).map(q=><section key={q.page} className="fw-notice query-preview" aria-label={'Query preview '+q.page}>
    <strong>{q.callers} repeated query actions share one read-only preview</strong>
    <p>On report page {q.entry}, open <b>Query preview {q.page}</b>. Enter {q.key} and select Refresh results. A blank key shows no rows.</p>

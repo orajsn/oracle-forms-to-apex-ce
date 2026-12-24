@@ -30,6 +30,26 @@ def built(path):
         sql_sha256=sql.jobs.sha(raw),native_sha256=sql.jobs.sha(native))))
 
 
+def test_selected_details_in_authenticated_result_and_both_handoffs(client, monkeypatch):
+    from test_forms_selected_details import source
+    monkeypatch.setenv('FOX_SQL_ENABLED', '1')
+    c, root, _, _, run = finish(client, source(reverse=True)[0])
+    action, = run['generated_actions']
+    assert action == dict(kind='selected_detail_filter', form='MATCHING_ROWS', screen='LINES',
+                          field='LINK_ITEM', related_screen='BATCH', related_field='DISPLAY_KEY',
+                          page=action['page'], destination=action['destination'])
+    endpoint = run['download_url'].removesuffix('/download') + '/apex-sql'
+    assert c.post(endpoint, json=dict(package_sha256=run['package_sha256'], create_build_app=True)).status_code == 202
+    assert sql.process(connection(root), root, built)  # simulated APEX builder
+    assert c.get(endpoint.removesuffix('/apex-sql')).json()['generated_actions'] == [action]
+    for url, member in [(run['download_url'], 'fox-package/README.md'), (endpoint + '/bundle.zip', 'README.txt')]:
+        with ZipFile(BytesIO(c.get(url).content)) as archive:
+            notes = archive.read(member).decode()
+            assert f"MATCHING_ROWS / page {action['page']}: Choose parent" in notes
+            assert f"Page {action['destination']} shows only LINES.LINK_ITEM matching BATCH.DISPLAY_KEY" in notes
+            assert 'not runtime verified or business accepted' in notes
+
+
 def test_one_request_and_immutable_files(client,monkeypatch):
     c,root,pid,run,url,body=prepared(client,monkeypatch)
     app=url+'/application.sql'

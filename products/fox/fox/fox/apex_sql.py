@@ -11,6 +11,7 @@ from zipfile import ZipFile
 from io import BytesIO
 
 from . import xml_mapping_job as jobs, source_history
+from .forms_generated_actions import walkthrough
 
 PREFIX = 'apex-sql-v1:'
 QUEUED = PREFIX+'queued:'
@@ -204,6 +205,7 @@ def _setup_notes(proof, summary, filename):
         '4. Use an authorized test login. Open the new application and check its landing page.',
         '',
     ])
+    lines.extend(walkthrough(summary.get('generated_actions', [])))
     walkthroughs = [a for a in summary.get('query_actions', []) if a.get('inferred') is True]
     if proof['sample'] and walkthroughs:
         for action in walkthroughs:

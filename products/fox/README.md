@@ -1,5 +1,11 @@
 # FOX: Form to APEX
 
+**Try the generated behavior (0.77.0):** Open **Output → What to try in APEX**
+for supported forms. Check a parent total, or use **Choose parent → Show
+matching details** on an eligible report. The setup notes list the same pages
+and fields. These actions use saved synthetic rows. The original report stays
+unfiltered; neither unsaved Forms behavior nor business acceptance is implied.
+
 **Guided export (0.76.0):** Follow **Upload → Review and generate →
 Output**. Select **Prepare FMB** once. FOX checks progress automatically,
 then **Next** opens the review. After one acknowledgement and a confirmed

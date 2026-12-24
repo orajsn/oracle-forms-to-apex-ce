@@ -22,6 +22,9 @@ from .forms_blueprint import validate_blueprint
 from .forms_mapping_gaps import classify_gaps
 from .forms_discrepancies import build_discrepancies, validate_discrepancies, build_dependency_evidence
 from .forms_relation_plan import build_relation_plan
+from .forms_parent_totals import parent_totals
+from .forms_selected_details import selected_details
+from .forms_generated_actions import action_for, verified_actions, walkthrough
 from .forms_assignment_plan import build_assignment_plan
 from .forms_policy_plan import build_policy_plan
 from .forms_order_rules import apply_order_rules
@@ -74,6 +77,8 @@ _BEHAVIOR_RULES = {
     "local_comparison_report_column": "fox.behavior.local-comparison-report-column",
     "local_comparison_function_inlined": "fox.behavior.local-comparison-function-inlined",
     "initial_report_order": "fox.query.initial-report-order",
+    "parent_detail_total": "fox.behavior.parent-detail-total",
+    "selected_detail_filter": "fox.query.selected-detail-filter",
     "ceil_report_column": "fox.behavior.ceil-report-column",
     "numeric_expression_report_column": "fox.behavior.numeric-expression-report-column",
     "numeric_nonzero_then_focus": "fox.behavior.numeric-nonzero-then-focus",
@@ -205,14 +210,21 @@ def mapping_catalog():
     rules.append(("fox.query.synthetic-refresh", "Repeated item query keys, one proven block and complete restricted refresh grammar.",
                   "A key-bound report over prejoined synthetic rows; the shared stage is not modified.",
                   "Original joins, table clearing, transaction boundaries and event timing require review."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 39,
+    rules.append(("fox.behavior.parent-detail-total", "Complete NVL of a related direct numeric SUM with a zero fallback.",
+                  "The parent report totals saved synthetic details using all declared join keys.",
+                  "Refresh the report to recalculate. Unsaved records and Forms event timing are not reproduced."))
+    rules.append(("fox.query.selected-detail-filter", "Complete equality of a direct detail column and parent item.",
+                  "Choose parent opens a picker and a filtered report of matching synthetic details.",
+                  "Only the selected view is filtered, not the standalone report or Forms record buffer."))
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 41,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
                                 "forms_route_lookup_plan.py", "forms_route_lookup_native.py", "forms_route_lookup_typed.py", "forms_event_callables.py",
                                 "forms_rate_choices.py", "forms_rate_workspace.py", "forms_rate_numbers.py",
                                 "forms_rate_create_defaults.py", "forms_rate_parent.py", "forms_rate_parent_page.py", "forms_rate_field_coverage.py", "forms_display_projection.py",
-                                "forms_checkbox_group.py", "forms_checkbox_workspace.py",
+                                "forms_checkbox_group.py", "forms_checkbox_workspace.py", "forms_parent_totals.py",
+                                "forms_selected_details.py", "forms_generated_actions.py",
                                 "xml_supporting_inputs.py", "intake.py",
                                 "forms_facts.py", "forms_understanding_packet.py", "forms_blueprint.py", "forms_mapping_gaps.py", "forms_relation_plan.py", "forms_assignment_plan.py", "forms_policy_plan.py", "forms_order_rules.py", "forms_buffer_plan.py", "forms_discrepancies.py", "forms_lookup_plan.py", "forms_guarded_query.py", "forms_session_defaults.py", "forms_manifest_filter.py", "forms_record_entry.py", "forms_draft_policy.py", "forms_synthetic_save.py", "forms_lov_return.py", "forms_master_detail.py", "forms_detail_clear.py", "forms_item_validation.py", "forms_draft_providers.py", "forms_interface_inventory.py", "forms_approval_plan.py", "forms_approval_action.py",
                                 "forms_staged_query_plan.py", "forms_staged_query.py", "forms_query_refresh.py", "forms_query_preview.py",
@@ -968,6 +980,7 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
     files, order_receipt = apply_order_rules(documents, packet, chunks, trace, files)
     files["fox-package/order-receipt.json"] = _bytes(order_receipt)
     relation_parent = _zip(files)
+    pristine_reports = {n: raw for n, raw in files.items() if n.startswith('pages/')}
     relation_plan = build_relation_plan(documents, relation_parent)
     assignment_plan = build_assignment_plan(documents, relation_plan, trace)
     relation_receipt = None
@@ -1134,6 +1147,7 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
     navigation_actions = {op["source_unit_id"]: op for op in module_navigation["operations"]}
     navigation_gaps = {gap["source_unit_id"]: gap for gap in module_navigation["gaps"]}
     display_plan = build_display_projections(documents, packet, chunks, trace)
+    display_plan['projections'].extend(parent_totals(documents, packet, chunks, trace, relation_plan))
     files, display_receipt = native_display_projection.apply_display_projections(files, trace, display_plan, relation_receipt)
     display_member = "fox-package/saved-display-fields.json"
     display_units = {}
@@ -1206,7 +1220,9 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             raise ValueError('Create default differs from its unique source policy')
         create_rules.append(dict(init, kind='rate_new_draft_default', page_file=op['page_file'], page_id=op['page_id']))
     source_adapters = {}
+    totals = [op for op in display_receipt['applied'] if op.get('kind') == 'parent_detail_total']
     for receipt, reason in (
+        ({"generated_operations": totals}, "parent_detail_total_generated"),
         ({"generated_operations": create_rules}, "source_literal_new_draft_default"),
         ({"generated_operations": typed_lookups}, "typed_lookup_draft_generated"),
         (commands, "item_command_generated"),
@@ -1226,6 +1242,14 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
     ordered = {op["source_unit_id"]: op for op in order_receipt["generated_operations"]}
     from .forms_query_preview import attach as attach_query_previews
     refresh_units = attach_query_previews(documents, packet, chunks, trace, files, supporting=supporting)
+    selected = selected_details(documents, packet, chunks, trace, pristine_reports, files, display_receipt)
+    if selected['generated_operations'] or selected['gaps']:
+        files['fox-package/selected-details.json'] = _bytes(selected)
+    for op in selected['generated_operations']:
+        uid = op['source_unit_id']
+        if uid in source_adapters or uid in refresh_units:
+            raise ValueError('Overlapping detail predicate.')
+        source_adapters[uid] = (op, 'selected_detail_filter_generated')
     coverage = deepcopy(coverage)
     for row in coverage:
         uid = row["source_unit_id"]
@@ -1427,6 +1451,8 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
             "rule_revision": 1, "target": deepcopy(generated.get(row["source_unit_id"]))})
     for row in ledger_units:
         uid = row["source_unit_id"]
+        if row['reason'] in ('parent_detail_total_generated', 'selected_detail_filter_generated'):
+            row['target']['try_action'] = action_for(row['target'], source_objects)
         if uid in display_units:
             proof, projection = display_units[uid]
             row.update(rule_id="fox.display.saved-row-label", target={
@@ -1644,6 +1670,9 @@ def _generate_xml_package(documents, project_id, project_name, approved_policy_i
         "Extract the entire project including .apex. Fresh SQLcl /nolog validation is required "
         "before a format-validated handoff. Import/schema changes require separate authorization.\n"
     ).encode("utf-8")
+    actions = verified_actions(ledger, files)
+    if actions:
+        files['fox-package/README.md'] += ('\n'.join(walkthrough(actions)) + '\n').encode()
     if checkbox_drafts:
         files['fox-package/README.md'] += (
             b'\n## Checkbox session drafts\n\ncheckbox-drafts.json lists separately generated checkbox session drafts and rejected events. '
