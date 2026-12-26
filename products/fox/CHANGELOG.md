@@ -248,6 +248,22 @@ On December 26, corrected the branch release dates for FOX 0.89.1
 commit timestamps. The original tags still contain the incorrect December
 24 metadata. No tags, installed versions or Git history were rewritten.
 
+## [0.89.2] - 2026-12-26
+
+### [performance] Reduce APEXlang download size without changing project files
+
+Impact: A two-module project needed about 19.3 MB for an uncompressed ZIP.
+Change: Apply standard DEFLATE to the final validated download, then compare
+every extracted member to its original bytes. Keep the uncompressed candidate,
+native SQL builder input and previously issued downloads unchanged.
+Delivery: Source only. No hosted cutover or database changes.
+Verification: On the same set of 209 files, the ZIP shrank from 19,285,015
+to 2,906,895 bytes (84.93%).
+The native builder ZIP remained byte-identical. Offline SQLcl, retained
+downloads and tamper checks are separate from installed application testing.
+Remaining: This reduces transfer size, not the 20 MB expanded limit. It does
+not promise faster conversion or establish application import or acceptance.
+
 ## [0.89.1] - 2026-12-26
 
 ### [fix] Keep unrelated saved edits active in other tabs

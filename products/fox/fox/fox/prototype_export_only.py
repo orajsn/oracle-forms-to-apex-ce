@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import time
 import zipfile
+import zlib
 
 from .design_provider import is_direct, roles
 from .native_pipeline import _json, _save_once
@@ -153,7 +154,7 @@ def _members(raw):
                         or total > MAX_ZIP or info.file_size > MAX_ZIP):
                     raise ValueError()
                 files[name] = archive.read(info)
-    except (ValueError, OSError, zipfile.BadZipFile, RuntimeError):
+    except (ValueError, OSError, zipfile.BadZipFile, RuntimeError, EOFError, zlib.error):
         raise OpafError('APEXlang ZIP has unsafe or invalid members.') from None
     if 'application.apx' not in files or '.apex/apexlang.json' not in files:
         raise OpafError('APEXlang project lacks application or compiler metadata.')
@@ -243,13 +244,18 @@ def _json_bytes(value):
                       separators=(',', ':')).encode('utf-8')
 
 
-def _zip(files):
+def _zip(files, *, deflate=False):
+    # Preserve the stored layout for all candidate, renderer and builder hashes.
+    # Only callers sealing a new download opt in to standard ZIP compression.
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_STORED) as archive:
         for name, raw in sorted(files.items()):
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
             info.create_system, info.external_attr = 3, 0o100644 << 16
-            archive.writestr(info, raw)
+            if deflate:
+                archive.writestr(info, raw, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+            else:
+                archive.writestr(info, raw)
     return stream.getvalue()
 
 

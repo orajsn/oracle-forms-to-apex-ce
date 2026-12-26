@@ -1,5 +1,11 @@
 # FOX: Form to APEX
 
+**Smaller APEXlang downloads (0.89.2):** Download and extract a new
+validated project as usual, keeping the hidden `.apex` directory. FOX
+compresses the download after validation and checks every extracted file.
+Existing projects keep their original ZIP and digest. Both the archive and
+its expanded contents must still fit the 20 MB package limits.
+
 **Editing in multiple tabs (0.89.1):** Open a saved amount or text editor
 from the report in each tab. The latest 32 edits per editor stay active
 for up to 30 minutes. A successful save uses only that edit. If the record

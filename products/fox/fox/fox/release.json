@@ -1,10 +1,10 @@
 {
-  "version": "0.89.1",
+  "version": "0.89.2",
   "released_on": "2026-12-26",
-  "title": "Keep independent edits open in different tabs",
+  "title": "Smaller APEXlang downloads",
   "changes": [
-    "Opening a second saved amount or text editor no longer clears the first edit in the same session.",
-    "If a save fails, the generated editor explains when to retry, reopen the saved value or select the record again."
+    "New validated APEXlang downloads use standard ZIP compression. The extracted application and evidence stay complete.",
+    "Previously saved downloads keep their original contents and hashes. The expanded project size limit is unchanged."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

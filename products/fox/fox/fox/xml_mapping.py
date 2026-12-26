@@ -230,7 +230,7 @@ def mapping_catalog():
     rules.append(("fox.query.matched-relation-filter", "A complete equality predicate matches the rendered relation key.",
                   "Other details opens the same saved-parent filter from a supported search.",
                   "Request-scoped synthetic report only. No implicit query, original write or block-wide filtering."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 52,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 53,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",
@@ -249,6 +249,7 @@ def mapping_catalog():
                                 "forms_saved_amount.py", "forms_saved_amount_rules.py", "forms_saved_amount_policy.py",
                                 "forms_search_parents.py", "forms_search_related.py",
                                 "forms_saved_text.py", "forms_plan_delivery.py", "forms_project_switcher.py", "forms_setup_check.py",
+                                "prototype_export_only.py",
                                 "forms_workspace_examples.py", "forms_choice_examples.py",
                                 "forms_delete_plan.py", "forms_delete_action.py", "forms_item_commands.py",
                                 "forms_item_entry_workflow.py", "forms_gap_requirements.py",
@@ -1846,6 +1847,11 @@ def _check_candidate(candidate):
     return files, metadata
 
 
+def _delivery_zip(files):
+    """Compress the authenticated handoff, never the SQLcl candidate or native input."""
+    return _zip(files, deflate=True)
+
+
 def _seal_validated_xml_package(candidate, bound_validation, validation_directory):
     if bound_validation.get("candidate_sha256") != _sha(candidate):
         raise ValueError("Compiler evidence belongs to another candidate.")
@@ -1857,8 +1863,9 @@ def _seal_validated_xml_package(candidate, bound_validation, validation_director
     metadata.update(status="GENERATED_FORMAT_VALIDATED_RUNTIME_UNVERIFIED", format_validated=True, validation=checked)
     files["fox-package/metadata.json"] = _bytes(metadata)
     files["fox-package/xml-validation.json"] = _bytes(evidence)
-    output = _zip(files)
-    if _apex_members(_members(output)) != evidence["apex_members"]:
+    output = _delivery_zip(files)
+    delivered = _members(output)
+    if delivered != files or _apex_members(delivered) != evidence["apex_members"]:
         raise ValueError("Generated APEX bytes changed while attaching format validation.")
     return output, {**evidence, "package_sha256": _sha(output), "package_bytes": len(output)}
 
