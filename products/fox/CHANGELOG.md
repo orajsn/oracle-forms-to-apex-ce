@@ -239,6 +239,21 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
+## [0.89.1] - 2026-12-24
+
+### [fix] Keep unrelated saved edits active in other tabs
+
+Impact: Opening or saving a second synthetic detail used to invalidate the
+first edit in the same session, even when the records differed.
+Change: Retain up to 32 pending edit tokens per editor for up to 30 minutes.
+Consume only the submitted token on success. Distinguish a changed record,
+expired edit, unavailable selection, invalid input and temporary lock.
+Delivery: Source only. Regenerate the application to get the new editors.
+Verification: Repeated and renamed fixtures, SQLite execution of the generated
+token selection and pruning queries, and SQLcl offline on the two-module app.
+Remaining: Actual APEX collection behavior, locking and concurrent browser
+tabs require a fresh authorized installation. No new Forms events are claimed.
+
 ## [0.89.0] - 2026-12-24
 
 ### [feature] Keep the same parent while switching related reports

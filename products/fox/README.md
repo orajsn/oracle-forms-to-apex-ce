@@ -1,5 +1,12 @@
 # FOX: Form to APEX
 
+**Editing in multiple tabs (0.89.1):** Open a saved amount or text editor
+from the report in each tab. The latest 32 edits per editor stay active
+for up to 30 minutes. A successful save uses only that edit. If the record
+changed, copy your unsaved input before choosing **Reopen saved value**.
+If the row is busy, wait and try **Save** again. This does not give each
+tab an independent search history; searches still share session results.
+
 **Keep your selected parent (0.89.0):** From **Open details**, select
 **Other details** to open a related read-only report for the same saved
 parent. Choose **Other details** again to switch reports, or **Return to

@@ -1,10 +1,10 @@
 {
-  "version": "0.89.0",
+  "version": "0.89.1",
   "released_on": "2026-12-24",
-  "title": "Open related reports without selecting the parent again",
+  "title": "Keep independent edits open in different tabs",
   "changes": [
-    "Choose Other details on an eligible detail page to see additional reports for the selected saved parent.",
-    "FOX Output shows how many reports are connected. Existing report pickers are still available."
+    "Opening a second saved amount or text editor no longer clears the first edit in the same session.",
+    "If a save fails, the generated editor explains when to retry, reopen the saved value or select the record again."
   ],
   "limitations": [
     "Development preview: source and local checks do not establish a public deployment or completed fresh-customer installation.",

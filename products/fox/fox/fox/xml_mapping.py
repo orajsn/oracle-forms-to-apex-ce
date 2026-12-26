@@ -230,7 +230,7 @@ def mapping_catalog():
     rules.append(("fox.query.matched-relation-filter", "A complete equality predicate matches the rendered relation key.",
                   "Other details opens the same saved-parent filter from a supported search.",
                   "Request-scoped synthetic report only. No implicit query, original write or block-wide filtering."))
-    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 51,
+    catalog = {"schema_version": 1, "catalog_id": CATALOG_ID, "revision": 52,
                "origin": "deterministic_rules", "policy_id": POLICY_ID,
                "implementation_sources": {name: _sha(Path(__file__).with_name(name).read_bytes())
                    for name in ("xml_mapping.py", "forms_native_plan.py", "forms_behavior_plan.py", "forms_module_navigation.py",

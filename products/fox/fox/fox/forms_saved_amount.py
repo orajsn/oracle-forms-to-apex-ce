@@ -36,6 +36,16 @@ def _row_hash(expressions):
     return parts[0]
 
 
+def _retired_edits(collection):
+    # Page-local collection; never remove a different tab's active token just
+    # because a new edit opened. Cap outstanding edits, including abandoned tabs.
+    return f"""select token from (
+  select c001 token, d001 expires_at,
+         row_number() over (order by case when d001 is null then 1 else 0 end, d001 desc, seq_id desc) position_no
+  from apex_collections where collection_name='{collection}'
+) where expires_at is null or expires_at<=sysdate or position_no>32"""
+
+
 def _code(op, columns):
     page, col = op['page_id'], op['column']
     parent, child = op['parent_table'], op['detail_table']
@@ -92,10 +102,16 @@ if :REQUEST is not null then return; end if;
 :{prefix}NONCE:=null;
 :{prefix}VALUE:=null;
 {current}
+if not apex_collection.collection_exists(p_collection_name=>'{collection}') then
+  apex_collection.create_collection(p_collection_name=>'{collection}');
+end if;
 :{prefix}NONCE:=rawtohex(sys_guid());
-apex_collection.create_or_truncate_collection(p_collection_name=>'{collection}');
 apex_collection.add_member(p_collection_name=>'{collection}',p_c001=>:{prefix}NONCE,
   p_c002=>l_now,p_n001=>l_row,p_n002=>l_parent,p_d001=>sysdate+30/1440);
+for retired in ({_retired_edits(collection)}) loop
+  apex_collection.delete_members(p_collection_name=>'{collection}',
+    p_attr_number=>1,p_attr_value=>retired.token);
+end loop;
 :{prefix}VALUE:={initial};
 exception when no_data_found then
   :{prefix}NONCE:=null;
@@ -112,32 +128,51 @@ l_value {value_type}; l_lock number; l_base varchar2(64); l_error number;
 {validator}
 begin
 savepoint fox_amount_save;
-if :REQUEST is null or :REQUEST<>'{request}' or :{prefix}NONCE is null then
+if :REQUEST is null or :REQUEST<>'{request}' then
   raise_application_error(-20051,'Invalid request.'); end if;
+if :{prefix}NONCE is null then
+  raise_application_error(-20053,'Edit is no longer active.'); end if;
 begin
   l_value:={parse}(:{prefix}VALUE);
 exception when others then
   raise_application_error(-20052,'Invalid input.');
 end;
-select FOX_ROW_ID into l_lock from {parent} where FOX_ROW_ID=l_parent for update nowait;
-{peer_lock}
-select FOX_ROW_ID into l_lock from {child} where FOX_ROW_ID=l_row for update nowait;
-select c002 into l_base from apex_collections
-where collection_name='{collection}' and c001=:{prefix}NONCE
-and n001=l_row and n002=l_parent and d001>sysdate;
+begin
+  select FOX_ROW_ID into l_lock from {parent} where FOX_ROW_ID=l_parent for update nowait;
+  {peer_lock}
+  select FOX_ROW_ID into l_lock from {child} where FOX_ROW_ID=l_row for update nowait;
+exception when no_data_found then
+  raise_application_error(-20055,'Selection unavailable.');
+end;
+begin
+  select c002 into l_base from apex_collections
+  where collection_name='{collection}' and c001=:{prefix}NONCE
+  and n001=l_row and n002=l_parent and d001>sysdate;
+exception when no_data_found then
+  raise_application_error(-20053,'Edit is no longer active.');
+end;
+begin
 {current}
+exception when no_data_found then
+  raise_application_error(-20055,'Selection unavailable.');
+end;
 if l_base is null or l_now is null or l_now<>l_base then
-  raise_application_error(-20051,'The saved record changed.'); end if;
+  raise_application_error(-20054,'The saved record changed.'); end if;
 {sql}
-if sql%rowcount<>1 then raise_application_error(-20051,'Row not saved.'); end if;
-apex_collection.delete_collection(p_collection_name=>'{collection}');
+if sql%rowcount<>1 then raise_application_error(-20055,'Row not saved.'); end if;
+apex_collection.delete_members(p_collection_name=>'{collection}',
+  p_attr_number=>1,p_attr_value=>:{prefix}NONCE);
 exception when others then
   l_error:=sqlcode;
   rollback to fox_amount_save;
+  if l_error not in (-20052,-54) then :{prefix}NONCE:=null; end if;
   apex_error.add_error(p_message=>case
     when l_error=-20052 then '{error}'
-    when l_error=-54 then 'This record is busy. Retry after the other edit finishes.'
-    else 'Nothing saved. The row or parent changed, the edit expired, or the save failed. Reopen the saved value.' end,
+    when l_error=-54 then 'Nothing saved. This record is busy. Try Save again after the other edit finishes.'
+    when l_error=-20053 then 'This attempt made no changes. The edit expired or is no longer active. Copy your input, then choose Reopen saved value to check for an earlier save.'
+    when l_error=-20054 then 'Nothing saved. The saved record changed. Copy your input, then choose Reopen saved value and compare before editing.'
+    when l_error=-20055 then 'Nothing saved. The row or parent is unavailable. Choose Cancel and select the detail again.'
+    else 'Nothing saved. Copy your input and choose Reopen saved value to check the record before trying again.' end,
     p_display_location=>apex_error.c_inline_in_notification);
 end;"""
     _need(max(len(s.encode()) for s in (opening, saving)) <= 32767, 'process_capacity')
@@ -191,7 +226,7 @@ def _editor(op, opening, saving):
     region editor (
         name: Edit {field}
         type: staticContent
-        source {{ htmlCode: "<p>Synthetic data only. {_hint(op)}</p><p>Save updates this test row only. Reopen discards unsaved input. Edits expire after 30 minutes or when you open another row in this editor. {after} Original Forms events are not run.</p>" }}
+        source {{ htmlCode: "<p>Synthetic data only. {_hint(op)}</p><p>Save updates this test row only. Reopen discards unsaved input. Open a row from the report in each tab. The latest 32 edits in this editor stay active for up to 30 minutes. {after} Original Forms events are not run.</p>" }}
         layout {{ sequence: 5
             slot: body }}
         appearance {{ template: @/standard }}
