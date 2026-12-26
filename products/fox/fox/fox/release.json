@@ -1,6 +1,6 @@
 {
   "version": "0.89.1",
-  "released_on": "2026-12-24",
+  "released_on": "2026-12-26",
   "title": "Keep independent edits open in different tabs",
   "changes": [
     "Opening a second saved amount or text editor no longer clears the first edit in the same session.",

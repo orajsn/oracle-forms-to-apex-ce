@@ -4,7 +4,14 @@ This component is separate from the hosted FOX application. Its tags use
 `fox-qa-vX.Y.Z`; changing the observer does not relabel an installed image or
 alter the product's version, conversion rules or human-review gates.
 
-## [0.2.0] - 2026-12-24
+## Documentation updates - 2026-12-26
+
+### [docs] Correct the date of QA 0.2.0
+
+The branch metadata now follows the December 26 UTC commit for 5d5e3db.
+The original QA tag remains unchanged with its December 24 date field.
+
+## [0.2.0] - 2026-12-26
 
 ### [testing] Check a paired search, related reports and saved edits in the browser
 

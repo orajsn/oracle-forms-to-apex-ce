@@ -239,7 +239,16 @@ original source tables. Repeated callers remain unfinished.
 Remaining: Prove original join ownership and transaction semantics separately;
 the generated preview pages have not been installed in APEX.
 
-## [0.89.1] - 2026-12-24
+## Documentation updates - 2026-12-26
+
+### [docs] Correct the date of the tab-edit fix and QA observer
+
+On December 26, corrected the branch release dates for FOX 0.89.1
+(240dcb4, 18:26 UTC) and QA 0.2.0 (5d5e3db, 18:17 UTC) using their Git
+commit timestamps. The original tags still contain the incorrect December
+24 metadata. No tags, installed versions or Git history were rewritten.
+
+## [0.89.1] - 2026-12-26
 
 ### [fix] Keep unrelated saved edits active in other tabs
 
