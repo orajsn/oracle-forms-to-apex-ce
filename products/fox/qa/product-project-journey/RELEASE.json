@@ -1,8 +1,8 @@
 {
   "component": "fox-project-journey",
-  "version": "0.1.1",
-  "released_on": "2026-11-05",
-  "tag": "fox-qa-v0.1.1",
+  "version": "0.2.0",
+  "released_on": "2026-12-24",
+  "tag": "fox-qa-v0.2.0",
   "scope": "Developer-only observer; not the FOX runtime version",
-  "tested_runtime": "0.4.1"
+  "tested_runtime": "0.89.0"
 }

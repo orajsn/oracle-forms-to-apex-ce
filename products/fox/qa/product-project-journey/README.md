@@ -1,9 +1,10 @@
 # FOX project proof harness
 
-Developer observer component **0.1.1**, independently tagged `fox-qa-v0.1.1`.
-See [component changes](CHANGELOG.md). This is not a new FOX application version
-and requires no runtime/image change. The current compatibility check uses the
-measured FOX0.4.1 UI, including its read-only software-version endpoint.
+Developer observer component **0.2.0**, independently tagged `fox-qa-v0.2.0`.
+The [matching journey](matching/README.md) checks two linked searches and
+saved edits using a profile derived from FOX 0.89.0 output. It is separate
+from the historical FOX 0.4.1 observer below. See [component changes](CHANGELOG.md).
+This is not a new FOX application version or proof of a live APEX installation.
 
 Offline browser tests accept `FOX_PROJECT_JOURNEY_TEST_BUNDLE` and
 `FOX_PROJECT_JOURNEY_TEST_PYTHON` to select existing local test inputs. They do
